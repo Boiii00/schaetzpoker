@@ -277,4 +277,41 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .pcard.turn:hover{transform:scale(1.02)}
 .avbtn.sel{animation:avPop .35s ease}
 @keyframes avPop{0%{transform:scale(.85)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+/* ---------- Breite Layouts wie quizpoker1: Fenster breiter ziehen = alles breiter & nebeneinander ---------- */
+.lobby-top-row{display:flex;flex-direction:column;gap:16px}
+.lobby-top-row .slot-machine{display:flex;flex-direction:column}
+.lobby-top-row .slot-body{flex:1}
+@media (min-width:768px){
+  .lobby-wrap{max-width:min(94vw,780px)}
+  .lobby-wrap.wide{max-width:min(94vw,920px)}
+}
+@media (min-width:1024px){
+  .lobby-wrap{max-width:min(96vw,1240px)}
+  .lobby-wrap.wide{max-width:min(96vw,1120px)}
+  .lobby-top-row{flex-direction:row;align-items:stretch}
+  .lobby-top-row .lobby-card{flex:1.15 1 0;min-width:0}
+  .lobby-top-row .slot-machine{flex:1 1 0;min-width:0;margin:0}
+  .lobby-top-row .slot-screen{display:flex;flex-direction:column;justify-content:center}
+  .rules-mini{grid-template-columns:repeat(4,1fr)}
+  #lobby-players{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+  .editor-grid{grid-template-columns:repeat(3,1fr)}
+  .logo{font-size:clamp(2.6rem,5vw,4rem)}
+}
+@media (min-width:1600px){
+  .lobby-wrap{max-width:min(96vw,1540px)}
+  .lobby-wrap.wide{max-width:min(96vw,1280px)}
+}
+/* Spielansicht: Mitte nutzt die Spaltenbreite statt starr bei 920px zu bleiben */
+@media (min-width:1200px){
+  .col-center .info-bar,.col-center .question-box,.col-center .action-field,.col-center .bars,.col-center .divider,.col-center .note-banner{max-width:none;width:100%}
+  .controls,.host-bar{max-width:1100px}
+}
+@media (min-width:900px) and (max-width:1199px) and (orientation:landscape){
+  .game-layout{grid-template-columns:240px 1fr 240px}
+}
+@media (min-width:1600px){
+  .game-layout{max-width:none;padding:0 2%}
+  .col-center .question-text{font-size:clamp(1.6rem,2.2vw,2.8rem)}
+  .col-center .bar{min-height:110px}
+}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
