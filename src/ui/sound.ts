@@ -25,5 +25,12 @@ export class Sound {
   win() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.08, i * 0.11)); }
   fold() { this.tone(200, 0.16, 'sawtooth', 0.05); }
   reveal() { this.tone(880, 0.12, 'triangle', 0.06); }
+  click() { this.tone(1400, 0.04, 'square', 0.035); }
+  slotStop() { this.tone(300, 0.09, 'square', 0.07); this.tone(180, 0.12, 'square', 0.05, 0.05); }
+  slotWin(big: boolean) {
+    const notes = big ? [523, 659, 784, 1046, 1318] : [659, 880];
+    notes.forEach((f, i) => this.tone(f, 0.16, 'sine', 0.08, i * 0.09));
+    if (big) [784, 1046, 1568].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.05, 0.45 + i * 0.1));
+  }
 }
 export const sound = new Sound();

@@ -51,6 +51,33 @@
         </div>
       </div>
 
+      <!-- ========== SPIELAUTOMAT (Deko-Minispiel, eigene Spielmünzen) ========== -->
+      <div class="slot-machine" id="slot-machine">
+        <div class="slot-marquee"><span class="marquee-bulbs"></span><span class="slot-sign">♠ JACKPOT ♠</span><span class="marquee-bulbs"></span></div>
+        <div class="slot-body">
+          <div class="slot-screen">
+            <div class="slot-reels">
+              <span class="slot-reel" id="slot-reel-0">♠</span>
+              <span class="slot-winline" aria-hidden="true"></span>
+              <span class="slot-reel" id="slot-reel-1">7</span>
+              <span class="slot-reel" id="slot-reel-2">♥</span>
+            </div>
+            <div id="slot-result" class="slot-result">Drehen und auf 3 Gleiche hoffen – 777 ist der Mega-Jackpot! (Nur Spielspaß-Münzen, keine Poker-Chips)</div>
+          </div>
+          <div class="slot-side">
+            <div class="slot-balance">🎰 Guthaben <strong id="slot-balance">1.000</strong> 🪙</div>
+            <button id="btn-slot-spin" class="btn primary btn-slot" type="button">▶ Drehen · 100</button>
+            <div class="slot-paytable" aria-hidden="true">
+              <span><b>7 7 7</b> 10.000</span><span><b>💎💎💎</b> 5.000</span>
+              <span><b>3× Farbe</b> 600</span><span><b>2× 7</b> 250</span>
+              <span><b>Paar</b> 100</span><span><b>Einsatz</b> 100</span>
+            </div>
+            <div class="slot-panel-lights" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+            <div id="slot-stats" class="slot-stats">Noch keine Spins.</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card hidden" id="room-card">
         <h2>Raum <span id="room-code-big" class="room-code">------</span></h2>
         <div id="qr-wrap" class="qr-wrap"></div>
@@ -61,6 +88,10 @@
         <button id="btn-start" class="btn primary big">▶ Spiel starten</button>
         <p class="hint-small">Start ab 2 Spielern. Host-Chips im Raum anpassbar (±), Spieler entfernbar (✕) – beides nur vor Spielstart.</p>
       </div>
+      <div class="corner-chip chip-gold" data-chipval="100" aria-hidden="true">100</div>
+      <div class="corner-chip chip-teal" data-chipval="50" aria-hidden="true">50</div>
+      <div class="corner-chip chip-purple" data-chipval="500" aria-hidden="true">500</div>
+      <div class="corner-chip chip-red" data-chipval="25" aria-hidden="true">25</div>
       <ul class="rules-mini">
         <li>🪙 10.000 Chips · Blinds 10/20</li><li>❓ Runde 1–5: 10/20, danach jede Runde ×2</li>
         <li>⏱ Schätzen: 2 Min · Setzen: 60 Sek pro Zug</li><li>🏆 Kleinste Differenz gewinnt (Side Pots inklusive)</li>
@@ -139,6 +170,10 @@
 
     <div id="host-bar" class="host-bar hidden"></div>
     <div id="controls" class="controls hidden"></div>
+    <div class="corner-chip chip-gold" data-chipval="100" aria-hidden="true">100</div>
+    <div class="corner-chip chip-teal" data-chipval="50" aria-hidden="true">50</div>
+    <div class="corner-chip chip-purple edge-left" data-chipval="500" aria-hidden="true">500</div>
+    <div class="corner-chip chip-red edge-right" data-chipval="25" aria-hidden="true">25</div>
     <div class="top-actions">
       <button id="btn-sound" class="iconbtn" title="Ton an/aus">🔊</button>
       <button id="btn-fullscreen" class="iconbtn" title="Vollbild (TV)">⛶</button>

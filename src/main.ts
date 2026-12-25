@@ -6,6 +6,7 @@ import {
 } from './core/game';
 import { QUESTIONS } from './core/questions';
 import { fmt, isInGame } from './core/poker';
+import { evaluate, pickReel, SLOT_STAKE, exactRtp } from './core/slot';
 import { sound } from './ui/sound';
 import type { ActionType, GameState, HostMode, Player, Question, Role } from './types';
 import QRCode from 'qrcode';
@@ -31,6 +32,7 @@ let roomCode = '';
 let selAvatar = parseInt(localStorage.getItem('sp-avatar') ?? '0', 10) || 0;
 let spectators = new Set<string>();
 let prevRevealed = { h1: false, h2: false, sol: false };
+let prevQuestionKey = '';
 let prevPhase = '';
 let confettiRound = -1;
 let lastActionSig = '';
@@ -362,6 +364,12 @@ function renderAll() {
   if (s.question) {
     $('#q-category').textContent = s.question.category || '';
     $('#question-text').textContent = s.question.question;
+    const qKey = `${s.round}:${s.question.id}`;
+    if (qKey !== prevQuestionKey) {
+      prevQuestionKey = qKey;
+      const qb = $('#round-ui .question-box');
+      if (qb) { qb.classList.remove('deal-flip'); void qb.offsetWidth; qb.classList.add('deal-flip'); window.setTimeout(() => qb.classList.remove('deal-flip'), 700); }
+    }
   }
 
   // Balken + Flip-Animation
@@ -483,9 +491,11 @@ function renderControls(s: GameState) {
       <button class="btn allinb" data-act="allin">🔥 All-in ${esc(fmt(me.chips))}</button>
     </div>`;
   const slider = $('#raise-slider') as HTMLInputElement;
+  let lastRaiseTick = 0;
   slider.addEventListener('input', () => {
     const lbl = $('#raise-label'); if (lbl) lbl.textContent = `${fmt(Number(slider.value))} 🪙`;
     const b = $('#raise-btn-amt'); if (b) b.textContent = fmt(Number(slider.value));
+    if (now() - lastRaiseTick > 90) { lastRaiseTick = now(); sound.click(); }
   });
 }
 function submitFromInput() {
@@ -516,6 +526,10 @@ function renderHostBar(s: GameState) {
 /* ---------- Timer-DOM (ohne Neu-Render) ---------- */
 function updateTimerDom() {
   const s = viewState(); if (!s) return;
+  if (s.endsAt && s.durationSec > 0) {
+    const frac = Math.max(0, Math.min(1, (s.endsAt - now()) / (s.durationSec * 1000)));
+    $$('.pcard.turn').forEach(el => el.style.setProperty('--p', String(frac)));
+  }
   const tEl = document.querySelector('[data-timer]') as HTMLElement | null;
   const fEl = document.querySelector('[data-timerfill]') as HTMLElement | null;
   if (!tEl) return;
@@ -549,6 +563,95 @@ function confetti() {
     box.appendChild(p);
   }
   setTimeout(() => { box.classList.add('hidden'); box.innerHTML = ''; }, 3400);
+}
+/* ---------- Spielautomat (Deko-Minispiel, eigene Spielmünzen) ---------- */
+interface SlotStats { spins: number; wins: number; topWin: number; }
+let slotBalance = parseInt(localStorage.getItem('sp-slot-balance') ?? '1000', 10);
+if (!Number.isFinite(slotBalance) || slotBalance < 0) slotBalance = 1000;
+let slotStats: SlotStats = (() => { try { return JSON.parse(localStorage.getItem('sp-slot-stats') ?? '{"spins":0,"wins":0,"topWin":0}'); } catch { return { spins: 0, wins: 0, topWin: 0 }; } })();
+let slotSpinning = false;
+function saveSlot() {
+  localStorage.setItem('sp-slot-balance', String(slotBalance));
+  localStorage.setItem('sp-slot-stats', JSON.stringify(slotStats));
+}
+function renderSlot() {
+  const bal = $('#slot-balance'); if (!bal) return;
+  bal.textContent = fmt(slotBalance);
+  bal.classList.toggle('low', slotBalance < SLOT_STAKE);
+  const st = $('#slot-stats');
+  if (st) st.textContent = slotStats.spins
+    ? `Spins: ${slotStats.spins} · Gewinne: ${slotStats.wins} · Top-Gewinn: ${fmt(slotStats.topWin)} 🪙 · Auszahlungsquote ~${Math.round(exactRtp() * 100)} %`
+    : `Noch keine Spins. Einsatz 100 – Auszahlungsquote ~${Math.round(exactRtp() * 100)} % wie an einem echten Automaten.`;
+  const btn = $('#btn-slot-spin') as HTMLButtonElement | null;
+  if (btn) btn.disabled = slotSpinning;
+}
+function chipPop(x: number, y: number, text: string) {
+  const el = document.createElement('div'); el.className = 'chip-pop'; el.textContent = text;
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1000);
+}
+function fallingChips(n = 10) {
+  const cols = ['#e8a63d', '#2bb3a3', '#c07dff', '#ff7a6b', '#ffd76a'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div'); c.className = 'falling-chip';
+    c.style.left = `${Math.random() * 96}vw`; c.style.background = cols[i % cols.length];
+    c.style.animationDuration = `${1.6 + Math.random() * 1.4}s`; c.style.animationDelay = `${Math.random() * 0.35}s`;
+    document.body.appendChild(c); setTimeout(() => c.remove(), 3400);
+  }
+}
+function floatSuit(x: number) {
+  const s = document.createElement('div'); s.className = 'float-suit';
+  s.textContent = ['♠', '♥', '♦', '♣'][Math.floor(Math.random() * 4)];
+  s.style.left = `${x}px`; document.body.appendChild(s); setTimeout(() => s.remove(), 5100);
+}
+function spinSlot() {
+  if (slotSpinning) return;
+  const result = $('#slot-result'); const machine = $('#slot-machine');
+  const reels = [0, 1, 2].map(i => $(`#slot-reel-${i}`));
+  if (slotBalance < SLOT_STAKE) {
+    slotBalance += 1000; saveSlot(); renderSlot();
+    if (result) result.textContent = '🎁 Guthaben leer? +1.000 Spielmünzen aufs Haus – dreh weiter!';
+    sound.bet(); return;
+  }
+  slotSpinning = true; slotBalance -= SLOT_STAKE; saveSlot(); renderSlot();
+  machine.classList.add('spinning'); machine.classList.remove('win');
+  reels.forEach(r => { r.classList.add('spinning'); r.classList.remove('slot-win', 'mega'); });
+  if (result) result.textContent = 'Walzen laufen … 🍀';
+  sound.click();
+  const shuffle = window.setInterval(() => { reels.forEach(r => { r.textContent = pickReel(); }); }, 70);
+  const finals = [pickReel(), pickReel(), pickReel()] as [string, string, string];
+  finals.forEach((sym, i) => {
+    window.setTimeout(() => {
+      reels[i].textContent = sym; reels[i].classList.remove('spinning'); sound.slotStop();
+      if (i === 2) {
+        window.clearInterval(shuffle);
+        const res = evaluate(finals);
+        slotSpinning = false;
+        slotStats.spins++; if (res.win > 0) slotStats.wins++;
+        slotStats.topWin = Math.max(slotStats.topWin, res.win);
+        slotBalance += res.win; saveSlot();
+        if (res.win > 0) {
+          machine.classList.add('win'); sound.slotWin(res.win >= 600);
+          if (res.kind === 'pair') reels.forEach((r, ri) => { if (finals.filter(s => s === finals[ri]).length >= 2 && finals[ri] === finals[(ri + 1) % 3]) r.classList.add('slot-win'); });
+          if (res.kind === 'triple' || res.kind === 'mega') reels.forEach(r => r.classList.add('slot-win', ...(res.kind === 'mega' ? ['mega'] : [])));
+        }
+        if (result) {
+          result.textContent = res.win > 0
+            ? `${res.label} +${fmt(res.win)} 🪙${res.win === SLOT_STAKE ? ' (Einsatz zurück)' : ''}`
+            : `Kein Gewinn – ${fmt(SLOT_STAKE)} verloren. Beim nächsten Spin klappt's!`;
+        }
+        if (res.win >= 500) {
+          confetti(); fallingChips(14);
+          const rect = machine.getBoundingClientRect();
+          chipPop(rect.left + rect.width / 2, rect.top + 30, `+${fmt(res.win)} 🪙`);
+        } else if (res.win > 0) {
+          const rect = machine.getBoundingClientRect();
+          chipPop(rect.left + rect.width / 2, rect.top + 30, `+${fmt(res.win)} 🪙`);
+        }
+        machine.classList.remove('spinning'); renderSlot();
+      }
+    }, 650 + i * 450);
+  });
 }
 function decoChips() {
   if (window.innerWidth <= 600) return;
@@ -708,6 +811,8 @@ function bindEvents() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen?.().catch(() => undefined);
   });
+  $('#btn-slot-spin').addEventListener('click', spinSlot);
+  renderSlot();
   $('#btn-leave').addEventListener('click', () => {
     if (confirm('Spiel verlassen?')) { net?.destroy(); location.href = location.pathname; }
   });
@@ -715,6 +820,14 @@ function bindEvents() {
   // Delegation: Spielaktionen + Lobby-Buttons
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const cornerChip = t.closest('.corner-chip') as HTMLElement | null;
+    if (cornerChip) {
+      const r = cornerChip.getBoundingClientRect();
+      fallingChips(8); floatSuit(r.left + r.width / 2);
+      chipPop(r.left + r.width / 2, r.top, `🪙 ${cornerChip.dataset.chipval} 🎉`);
+      sound.click(); sound.slotWin(false);
+      return;
+    }
     const lobbyBtn = t.closest('[data-lobby]') as HTMLElement | null;
     if (lobbyBtn && isHost) {
       const id = lobbyBtn.dataset.id ?? '';
