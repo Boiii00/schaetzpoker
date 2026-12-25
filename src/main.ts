@@ -16,7 +16,7 @@ const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 const now = () => Date.now();
 
 const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🦉', '🐙', '🐺', '🦄', '🚀', '🍕'];
-const AVCOLORS = ['linear-gradient(135deg,#0F5E63,#35D0E0)', 'linear-gradient(135deg,#3D2A66,#8A5A12)', 'linear-gradient(135deg,#8A5A12,#F08A24)', 'linear-gradient(135deg,#B3324A,#3D2A66)', 'linear-gradient(135deg,#0F5E63,#4FD6A0)', 'linear-gradient(135deg,#16294A,#35D0E0)', 'linear-gradient(135deg,#3D2A66,#B3324A)', 'linear-gradient(135deg,#8A5A12,#0F5E63)'];
+const AVCOLORS = ['radial-gradient(circle at 38% 32%,#ff5ad8,#8b1e6e 75%)', 'radial-gradient(circle at 38% 32%,#3ddcff,#0b6e8a 75%)', 'radial-gradient(circle at 38% 32%,#ffd76a,#9a5b12 75%)', 'radial-gradient(circle at 38% 32%,#b366ff,#4a1480 75%)', 'radial-gradient(circle at 38% 32%,#2fe3b0,#0a6e63 75%)', 'radial-gradient(circle at 38% 32%,#7bbdff,#1e4a8b 75%)', 'radial-gradient(circle at 38% 32%,#ff7a6b,#8b1e14 75%)', 'radial-gradient(circle at 38% 32%,#ff9f43,#8a4a08 75%)'];
 const BOTDEFS = [
   { name: 'Bodo (Bot)', avatar: '🦊' }, { name: 'Mira (Bot)', avatar: '🦉' }, { name: 'Theo (Bot)', avatar: '🐸' },
 ];
@@ -539,7 +539,7 @@ function flyChip() {
 }
 function confetti() {
   const box = $('#confetti'); box.classList.remove('hidden'); box.innerHTML = '';
-  const colors = ['#E8B48A', '#35D0E0', '#4FD6A0', '#F08A24', '#C9855A', '#F4F1EA'];
+  const colors = ['#ff2fb3', '#ffd700', '#00c8ff', '#00d084', '#b366ff', '#f5f5f5'];
   for (let i = 0; i < 80; i++) {
     const p = document.createElement('i');
     p.style.left = `${Math.random() * 100}vw`;
@@ -553,7 +553,7 @@ function confetti() {
 function decoChips() {
   if (window.innerWidth <= 600) return;
   const vals = [25, 50, 100, 500];
-  const cols = ['#C9855A', '#0F5E63', '#8A5A12', '#F08A24'];
+  const cols = ['radial-gradient(circle at 38% 32%,#ffd76a,#9a5b12 72%)', 'radial-gradient(circle at 38% 32%,#2bb3a3,#0d6e63 72%)', 'radial-gradient(circle at 38% 32%,#c07dff,#6d28c9 72%)', 'radial-gradient(circle at 38% 32%,#ff7a6b,#b32418 72%)'];
   for (let i = 0; i < 10; i++) {
     const d = document.createElement('div'); d.className = 'deco-chip'; d.textContent = String(vals[i % 4]);
     d.style.background = cols[i % 4]; d.style.left = `${(i * 9 + 3) % 96}vw`; d.style.top = `${6 + (i * 11) % 86}vh`;

@@ -9,7 +9,7 @@
 <meta name="description" content="Schätzpoker: Multiplayer-Poker mit Schätzfragen. Ganz ohne App, direkt im Browser." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Playfair+Display:wght@600;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -17,8 +17,9 @@
   <!-- ================= LOBBY ================= -->
   <section id="screen-lobby" class="screen">
     <div class="lobby-wrap">
-      <div class="logo">♠ <span>SCHÄTZ</span>POKER ♠</div>
+      <div class="logo"><span class="prefix">Schätz</span><span class="main">Poker</span><span class="suffix">♠ ♥ ♦ ♣</span></div>
       <p class="tagline">Poker trifft Schätzfragen – auf Handy, Tablet, PC &amp; Fernseher. Keine App, kein Konto.</p>
+      <div class="bulb-strip" aria-hidden="true"></div>
 
       <div class="card lobby-card">
         <h2>Spielen</h2>
@@ -98,6 +99,7 @@
 
   <!-- ================= SPIEL ================= -->
   <section id="screen-game" class="screen hidden">
+    <div class="spotlight" aria-hidden="true"></div>
     <div id="game-layout" class="game-layout">
       <aside class="col-side" id="col-left" aria-label="Spieler links"></aside>
 
