@@ -629,6 +629,8 @@ function saveSlot() {
   localStorage.setItem('sp-slot-stats', JSON.stringify(slotStats));
 }
 let prankQrUrl: string | null = null;
+let prevSlotLow = false;
+let refillTimer = 0;
 async function ensurePrankQr() {
   const img = $('#slot-prank-qr') as HTMLImageElement | null;
   if (!img) return;
@@ -646,6 +648,22 @@ function renderSlot() {
   const low = slotBalance < SLOT_STAKE;
   prank?.classList.toggle('hidden', !low);
   if (low) void ensurePrankQr();
+  if (low && !prevSlotLow && prank) {
+    // Überraschungs-Animation + Button wirkt erst „lade-nicht-drückbar“, dann geht er wirklich
+    prank.classList.remove('show'); void prank.offsetWidth; prank.classList.add('show');
+    const btn = $('#btn-slot-refill') as HTMLButtonElement | null;
+    if (btn) { btn.disabled = true; btn.textContent = 'Wird geladen …'; }
+    window.clearTimeout(refillTimer);
+    refillTimer = window.setTimeout(() => {
+      if (btn) { btn.disabled = false; btn.textContent = '+1.000 gratis holen (geht wirklich 😄)'; }
+    }, 2600);
+  }
+  if (!low && prevSlotLow) {
+    window.clearTimeout(refillTimer);
+    const btn = $('#btn-slot-refill') as HTMLButtonElement | null;
+    if (btn) { btn.disabled = false; btn.textContent = '+1.000 gratis holen'; }
+  }
+  prevSlotLow = low;
   const st = $('#slot-stats');
   if (st) st.textContent = slotStats.spins
     ? `Spins: ${slotStats.spins} · Gewinne: ${slotStats.wins} · Top-Gewinn: ${fmt(slotStats.topWin)} 🪙 · Auszahlungsquote ~${Math.round(exactRtp() * 100)} %`

@@ -249,9 +249,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 @keyframes panelBlink{0%,100%{opacity:1}50%{opacity:.35}}
 .slot-result{min-height:1.8rem;margin-top:.5rem;font-size:.82rem;font-weight:700;color:#9be8ff;text-shadow:0 0 10px rgba(0,200,255,.5);line-height:1.35}
 .slot-stats{font-size:.68rem;color:var(--text-dim);letter-spacing:.4px}
-.slot-prank{display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(10,10,10,.55);border:1.5px dashed rgba(255,215,0,.6);border-radius:12px;padding:10px;animation:popIn .35s cubic-bezier(.34,1.56,.64,1)}
+.slot-prank{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(10,10,10,.55);border:1.5px dashed rgba(255,215,0,.6);border-radius:12px;padding:14px 10px 10px}
+.slot-prank.show{animation:prankPop .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes prankPop{0%{transform:scale(.7) rotate(-3deg);opacity:0}60%{transform:scale(1.06) rotate(1deg);opacity:1}100%{transform:scale(1) rotate(0)}}
+.slot-prank-sticker{position:absolute;top:-12px;right:-8px;background:var(--gold);color:#111;border-radius:8px;padding:4px 8px;font-size:.62rem;font-weight:900;line-height:1.15;text-align:center;transform:rotate(6deg);box-shadow:0 4px 12px rgba(0,0,0,.55);z-index:2}
+.slot-prank-title{font-family:'Cinzel',serif;font-weight:900;font-size:.78rem;letter-spacing:1px;color:var(--gold);text-align:center;text-shadow:0 0 10px rgba(255,215,0,.35)}
 .slot-prank img{width:92px;height:92px;background:#fff;border-radius:8px;padding:5px;box-shadow:0 0 16px rgba(255,215,0,.3)}
+.slot-prank-surprise{font-family:'Playfair Display',serif;font-weight:900;font-size:1rem;color:#ff5ad8;text-shadow:0 0 12px rgba(255,47,179,.6);opacity:0}
+.slot-prank.show .slot-prank-surprise{animation:surpriseBounce 1s cubic-bezier(.34,1.56,.64,1) forwards}
+@keyframes surpriseBounce{0%{opacity:0;transform:scale(.3) rotate(-8deg)}55%{opacity:1;transform:scale(1.25) rotate(3deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 .slot-prank-text{font-size:.72rem;font-weight:700;color:var(--gold);text-align:center;line-height:1.35;letter-spacing:.3px}
+.slot-prank-reviews{font-size:.62rem;font-style:italic;color:var(--text-dim);text-align:center;line-height:1.45;border-top:1px dotted rgba(255,215,0,.3);padding-top:6px;width:100%}
+.slot-prank .btn:disabled{opacity:.45;filter:grayscale(.7);cursor:wait;border-style:dashed}
 @media (max-width:600px){.slot-machine{padding:.45rem .6rem .4rem}.slot-marquee{margin-bottom:.35rem}.slot-sign{font-size:.85rem;letter-spacing:2px}.slot-reel{width:40px;height:48px;font-size:1.4rem}.slot-screen{padding:.4rem .35rem .3rem}.slot-result{font-size:.68rem;min-height:1rem}.btn-slot{padding:.4rem .5rem;font-size:.78rem}.slot-paytable,.slot-panel-lights{display:none}.slot-side{flex-basis:34%}}
 /* ---------- Klickbare Chips, FX, Interaktion ---------- */
 .corner-chip{position:fixed;width:52px;height:52px;border-radius:50%;border:3px dashed rgba(255,255,255,.9);display:grid;place-items:center;font-family:'Cinzel',serif;font-weight:900;font-size:.8rem;color:#fff;z-index:40;cursor:pointer;box-shadow:inset 0 0 0 3px rgba(0,0,0,.18),0 8px 18px rgba(0,0,0,.5);animation:chipBob 3.4s ease-in-out infinite;user-select:none}
