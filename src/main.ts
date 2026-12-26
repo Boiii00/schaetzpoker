@@ -771,19 +771,29 @@ async function createRoom(resumeState?: { code: string; hostMode: HostMode; stat
   const name = ($('#inp-name') as HTMLInputElement).value.trim() || 'Host';
   roomCode = resumeState?.code ?? makeRoomCode();
   hostModeSel = resumeState?.hostMode ?? hostModeSel;
-  net = new Net();
-  net.onData = (d, peer) => onHostData(d, peer);
-  net.onClose = peer => { if (game) { /* Sitz bleibt erhalten */ } renderLobbyPlayers(); };
-  try {
-    await net.host(roomCode);
-  } catch (e) {
-    // Kurz warten und erneut versuchen (alte Peer-ID schonen)
-    await new Promise(r => setTimeout(r, 1200));
-    net = new Net(); net.onData = (d, peer) => onHostData(d, peer);
-    await net.host(roomCode).catch(err => { throw err; });
-    void e;
+  const createBtn = $('#btn-create') as HTMLButtonElement;
+  const createBtnText = createBtn.textContent;
+  createBtn.disabled = true; createBtn.textContent = '⏳ Raum wird erstellt …';
+  let peerOk = false;
+  for (let attempt = 0; attempt < 2 && !peerOk; attempt++) {
+    net = new Net();
+    net.onData = (d, peer) => onHostData(d, peer);
+    net.onClose = () => { renderLobbyPlayers(); };
+    try {
+      await net.host(roomCode);
+      peerOk = true;
+    } catch {
+      try { net?.destroy(); } catch { /* noop */ }
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 1200));
+        if (!resumeState) roomCode = makeRoomCode(); // neuer Code bei Kollision/Fehler (außer Resume)
+      }
+    }
   }
-  isHost = true; role = 'player'; myId = net.myId;
+  createBtn.disabled = false; createBtn.textContent = createBtnText;
+  isHost = true; role = 'player';
+  myId = peerOk && net ? net.myId : 'local-host-' + roomCode;
+  if (!peerOk) net = null; // Offline-Fallback: Bots lokal spielen, keine Fernspieler
   if (resumeState) {
     game = resumeState.state; game.hostId = myId; game.paused = true; game.endsAt = null;
   } else {
@@ -801,6 +811,12 @@ async function createRoom(resumeState?: { code: string; hostMode: HostMode; stat
   }
   game.players.forEach((p, i) => (p.seat = i));
   $('#room-card').classList.remove('hidden');
+  const roomNote = $('#room-note');
+  if (roomNote) {
+    roomNote.classList.toggle('hidden', peerOk);
+    if (!peerOk) roomNote.textContent = '⚠️ Kein Verbindungs-Server erreichbar (Internet/Blockade?) – Offline-Modus: Du kannst jetzt mit Bots lokal spielen. Andere Geräte können in diesem Raum nicht beitreten.';
+  }
+  if (!peerOk) lobbyErr('PeerJS nicht erreichbar – Offline-Modus mit Bots gestartet (siehe Karte unten).');
   $('#room-code-big').textContent = roomCode;
   const link = `${location.origin}${location.pathname}?code=${roomCode}`;
   ($('#join-link') as HTMLInputElement).value = link;
@@ -812,6 +828,12 @@ async function createRoom(resumeState?: { code: string; hostMode: HostMode; stat
   localStorage.removeItem('sp-last-room');
   saveHost(); renderLobbyPlayers();
   $('#btn-resume-host').classList.add('hidden');
+  // Start-Karte sicher ins Bild holen (sonst „passiert nichts“ bei langem Fenster)
+  window.setTimeout(() => {
+    $('#room-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const sb = $('#btn-start') as HTMLButtonElement | null;
+    if (sb && !sb.disabled && window.matchMedia('(pointer:fine)').matches) sb.focus({ preventScroll: true });
+  }, 80);
 }
 async function joinRoom(codeRaw: string, asSpectator: boolean) {
   lobbyErr('');
@@ -875,7 +897,7 @@ function bindEvents() {
     $$('#host-mode-seg .segbtn').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-checked', String(on)); });
   }));
 
-  $('#btn-create').addEventListener('click', () => void createRoom());
+  $('#btn-create').addEventListener('click', () => void createRoom().catch(e => lobbyErr('Raum konnte nicht erstellt werden: ' + (e instanceof Error ? e.message : 'unbekannter Fehler'))));
   $('#btn-join').addEventListener('click', () => void joinRoom(($('#inp-code') as HTMLInputElement).value, false));
   $('#btn-spectator').addEventListener('click', () => void joinRoom(($('#inp-code') as HTMLInputElement).value, true));
   $('#btn-start').addEventListener('click', startFromLobby);
