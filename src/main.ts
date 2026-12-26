@@ -425,14 +425,34 @@ function renderActionField(s: GameState) {
   const timerHtml = `<div class="timer-big" data-timer>–:––</div><div class="timer-track"><div class="timer-fill" data-timerfill style="width:100%"></div></div>`;
   let head = '';
   if (s.phase === 'estimating') {
-    head = me?.estimate !== undefined ? `<div class="last-action">✓ Schätzung abgegeben${role === 'spectator' ? '' : ' – warte auf die Runde.'}</div>`
-      : `<div class="last-action">✍️ Geheime Schätzung abgeben – danach ist sie gesperrt!</div>`;
-    box.innerHTML = `${timerHtml}${head}${estimatesGridHtml()}`;
+    const canEstimate = role !== 'spectator' && !!me && me.status === 'active' && me.estimate === undefined;
+    let estHtml = '';
+    if (role === 'spectator') {
+      head = `<div class="last-action">📺 Du siehst nur zu – die Spieler schätzen auf ihrem Handy.</div>${viewerQrHtml()}`;
+    } else if (canEstimate) {
+      head = `<div class="last-action">✍️ Geheime Schätzung abgeben – danach ist sie gesperrt!</div>`;
+      estHtml = `<div class="estbox" style="width:100%"><input id="est-input" class="inp" type="number" step="any" inputmode="decimal" placeholder="Deine Schätzung, z. B. 42" aria-label="Schätzung"/><button class="btn primary" data-act="estimate">Bestätigen 🔒</button></div>`;
+    } else if (me?.estimate !== undefined) {
+      head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> – gesperrt, warte auf die Runde.</div>`;
+    } else if (me && me.status === 'waiting') {
+      head = `<div class="last-action">⏳ Du bist zu dieser Runde dazugestoßen – deine erste Schätzung gibst du in der nächsten Runde ab.</div>`;
+    } else if (isHost && game?.hostMode === 'moderate') {
+      head = `<div class="last-action">🎛 Du moderierst nur (kein Spieler-Platz). Alle Schätzungen siehst du unten – die Spieler geben sie auf ihrem Handy ab.</div>`;
+    } else if (me) {
+      head = `<div class="last-action">✍️ Warte auf die Schätzphase …</div>`;
+    } else {
+      head = `<div class="last-action">✍️ Die Spieler schätzen jetzt auf ihren Handys.</div>`;
+    }
+    box.innerHTML = `${timerHtml}${head}${estHtml}${estimatesGridHtml()}`;
+    if (canEstimate) {
+      const inp = $('#est-input') as HTMLInputElement | null;
+      inp?.addEventListener('keydown', e => { if (e.key === 'Enter') submitFromInput(); });
+    }
   } else if (BETTING.includes(s.phase)) {
     const cur = s.players[s.activeIndex];
     const mine = me && cur && me.id === cur.id;
     const labelMap: Record<string, string> = { betting1: 'Setzrunde 1', betting2: 'Setzrunde 2', betting3: 'Setzrunde 3', betting4: 'Setzrunde 4 (nach der Lösung – bluffen erlaubt!)' };
-    box.innerHTML = `${timerHtml}<div class="bar-title">${esc(labelMap[s.phase] ?? '')}${s.paused ? ' · ⏸ pausiert' : ''}</div>${lastActionHtml(s)}<div>${mine ? '🎯 Du bist dran!' : `Am Zug: <strong>${esc(cur?.avatar ?? '')} ${esc(cur?.name ?? '–')}</strong>`}</div>`;
+    box.innerHTML = `${timerHtml}${role === 'spectator' ? '<div class="viewer-hint">📺 Du siehst zu – gesetzt wird am Handy der Spieler</div>' : ''}<div class="bar-title">${esc(labelMap[s.phase] ?? '')}${s.paused ? ' · ⏸ pausiert' : ''}</div>${lastActionHtml(s)}<div>${mine ? '🎯 Du bist dran!' : `Am Zug: <strong>${esc(cur?.avatar ?? '')} ${esc(cur?.name ?? '–')}</strong>`}</div>`;
   } else if (s.phase === 'hint1') {
     box.innerHTML = `<div class="last-action">💡 Setzrunde 1 beendet. ${isHost ? 'Decke jetzt Hinweis 1 auf.' : 'Der Host deckt Hinweis 1 auf …'}</div>`;
   } else if (s.phase === 'hint2') {
@@ -451,20 +471,30 @@ function renderActionField(s: GameState) {
     const gw = s.players.find(p => p.id === s.gameWinnerId);
     box.innerHTML = `<div class="last-action">🏆 Spiel vorbei – Sieger: <strong>${esc(gw?.avatar ?? '')} ${esc(gw?.name ?? '–')}</strong></div>`;
   } else {
-    box.innerHTML = `<div class="last-action">Gleich geht’s los … der Host startet die Runde</div>`;
+    box.innerHTML = `<div class="last-action">Gleich geht’s los … der Host startet die Runde</div>${role === 'spectator' ? viewerQrHtml() : ''}`;
   }
+  if (role === 'spectator') void ensureViewerQr();
+}
+function viewerQrHtml(): string {
+  return `<div class="viewer-qr"><img data-viewer-qr alt="QR-Code: Mitspieler scannen und beitreten"/><div class="viewer-qr-text"><strong>📱 Mitspielen per Handy</strong><br>QR-Code scannen → Name eingeben → Schätzung am Handy abgeben.<br><span class="room-code">${esc(roomCode || '------')}</span></div></div>`;
+}
+let viewerQrCache: { code: string; url: string } | null = null;
+async function ensureViewerQr() {
+  const img = document.querySelector('[data-viewer-qr]') as HTMLImageElement | null;
+  if (!img || !roomCode) return;
+  if (viewerQrCache?.code !== roomCode) {
+    try {
+      const link = `${location.origin}${location.pathname}?code=${roomCode}`;
+      viewerQrCache = { code: roomCode, url: await QRCode.toDataURL(link, { width: 360, margin: 1 }) };
+    } catch { return; }
+  }
+  img.src = viewerQrCache.url;
 }
 function renderControls(s: GameState) {
   const box = $('#controls');
   if (role === 'spectator' || !game) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   const me = myPlayer();
-  if (s.phase === 'estimating' && me && me.status === 'active' && me.estimate === undefined) {
-    box.classList.remove('hidden');
-    box.innerHTML = `<div class="estbox"><input id="est-input" class="inp" type="number" step="any" inputmode="decimal" placeholder="Deine Schätzung" aria-label="Schätzung"/><button class="btn primary" data-act="estimate">Bestätigen 🔒</button></div>`;
-    const inp = $('#est-input') as HTMLInputElement;
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') submitFromInput(); });
-    return;
-  }
+  // Schätzfeld steht jetzt im Aktionsfeld (Mitte) – hier nur noch die Wett-Knöpfe
   const cur = s.players[s.activeIndex];
   const mine = BETTING.includes(s.phase) && me && cur && me.id === cur.id && me.status === 'active';
   if (!mine || !me) { box.classList.add('hidden'); box.innerHTML = ''; return; }

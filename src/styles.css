@@ -277,6 +277,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .pcard.turn:hover{transform:scale(1.02)}
 .avbtn.sel{animation:avPop .35s ease}
 @keyframes avPop{0%{transform:scale(.85)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+/* ---------- Zuschauer-QR & Hinweise ---------- */
+.viewer-qr{display:flex;align-items:center;gap:16px;justify-content:center;background:rgba(10,10,10,.55);border:1px solid rgba(0,200,255,.4);border-radius:14px;padding:12px 16px;box-shadow:0 0 22px rgba(0,200,255,.14);width:100%;text-align:left}
+.viewer-qr img{width:118px;height:118px;background:#fff;border-radius:10px;padding:6px;flex:none}
+.viewer-qr-text{line-height:1.45;color:var(--text-dim)}
+.viewer-qr-text strong{color:var(--text);font-family:'Playfair Display',serif;font-size:1.05rem}
+.viewer-hint{color:var(--cyan);font-weight:700;letter-spacing:.5px}
+body.tv .viewer-qr img{width:170px;height:170px}
+body.tv .viewer-qr-text{font-size:1.25rem}
+.estbox{width:100%}
 /* ---------- Breite Layouts wie quizpoker1: Fenster breiter ziehen = alles breiter & nebeneinander ---------- */
 .lobby-top-row{display:flex;flex-direction:column;gap:16px}
 .lobby-top-row .slot-machine{display:flex;flex-direction:column}
