@@ -444,7 +444,7 @@ function renderActionField(s: GameState) {
       head = `<div class="last-action">📺 Du siehst nur zu – die Spieler schätzen auf ihrem Handy.</div>${viewerQrHtml()}`;
     } else if (canEstimate) {
       head = `<div class="last-action">✍️ Geheime Schätzung abgeben – danach ist sie gesperrt!</div>`;
-      estHtml = `<div class="estbox" style="width:100%"><input id="est-input" class="inp" type="number" step="any" inputmode="decimal" placeholder="Deine Schätzung, z. B. 42" aria-label="Schätzung"/><button class="btn primary" data-act="estimate">Bestätigen 🔒</button></div>`;
+      estHtml = `<div class="answer-field"><span class="corner tl">♠</span><span class="corner br">♥</span><div class="answer-label">Deine Schätzung</div><input id="est-input" class="answer-inp" type="number" step="any" inputmode="decimal" placeholder="Zahl eingeben" aria-label="Schätzung"/><br><button class="btn primary answer-btn" data-act="estimate">Bestätigen 🔒</button></div>`;
     } else if (me?.estimate !== undefined) {
       head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> – gesperrt, warte auf die Runde.</div>`;
     } else if (me && me.status === 'waiting') {
