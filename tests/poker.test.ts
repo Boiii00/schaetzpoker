@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeSidePots, distributeShowdown, blindsForRound, assignDealer } from '../src/core/poker';
-import { sanitizeFor, createGame, makePlayer, startRound, submitEstimate, finishEstimating, applyAction, revealHint1, revealHint2, revealAnswer } from '../src/core/game';
+import { sanitizeFor, createGame, makePlayer, startRound, submitEstimate, finishEstimating, applyAction, revealHint1, revealHint2, revealAnswer, canUserEstimate } from '../src/core/game';
 import { QUESTIONS } from '../src/core/questions';
 import type { Player } from '../src/types';
 
@@ -137,6 +137,36 @@ describe('Geheimhaltung (Sanitizing)', () => {
     const specView = sanitizeFor(s, 'irgendwer', 'spectator');
     expect(specView.players[0].estimate).toBeUndefined();
     expect(specView.question!.answer).toBeUndefined();
+  });
+});
+
+describe('Schätzfeld-Berechtigung (canUserEstimate)', () => {
+  function setup() {
+    const s = createGame('host', 'play');
+    const a = makePlayer('a', 'Anna', '🦊', 0); a.status = 'active';
+    const b = makePlayer('b', 'Ben', '🐼', 1); b.status = 'waiting';
+    s.players = [a, b]; s.phase = 'estimating';
+    s.question = { id: 'qx', question: 'Wie viele?', hint1: 'H1', hint2: 'H2', answer: 43, category: 'Test' };
+    return { s, a, b };
+  }
+  it('aktiver Spieler ohne Schätzung darf eingeben – auch in der entschärften Sicht vom Handy', () => {
+    const { s } = setup();
+    expect(canUserEstimate(s, 'a', 'player')).toBe(true);
+    const handySicht = sanitizeFor(s, 'a', 'player');
+    expect(canUserEstimate(handySicht, 'a', 'player')).toBe(true);
+  });
+  it('Zuschauer, wartende und moderierende Anzeige dürfen nicht', () => {
+    const { s } = setup();
+    expect(canUserEstimate(s, 'a', 'spectator')).toBe(false);
+    expect(canUserEstimate(s, 'b', 'player')).toBe(false); // wartet (später Beitritt)
+    expect(canUserEstimate(s, 'host', 'player')).toBe(false); // kein Spieler-Platz (Moderator/Anzeige)
+  });
+  it('nach Abgabe und außerhalb der Schätzphase gesperrt', () => {
+    const { s, a } = setup();
+    a.estimate = 42;
+    expect(canUserEstimate(s, 'a', 'player')).toBe(false);
+    a.estimate = undefined; s.phase = 'betting1';
+    expect(canUserEstimate(s, 'a', 'player')).toBe(false);
   });
 });
 

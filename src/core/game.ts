@@ -250,6 +250,13 @@ export function abortRound(s: GameState) {
   s.pot = 0; s.currentBet = 0; s.question = null; s.winners = []; s.sidePots = []; s.phase = 'lobby'; s.activeIndex = -1; s.note = 'Runde abgebrochen.';
 }
 
+/** Darf diese Person JETZT eine Schätzung abgeben? (aktiver Spieler in der Schätzphase, noch keine abgegeben) */
+export function canUserEstimate(s: GameState, playerId: string, role: 'player' | 'spectator'): boolean {
+  if (role === 'spectator' || s.phase !== 'estimating') return false;
+  const p = s.players.find(x => x.id === playerId);
+  return !!p && p.status === 'active' && p.estimate === undefined;
+}
+
 /** Sanitize: Geheimnisse nie vorzeitig an andere Geräte senden. */
 export function sanitizeFor(s: GameState, viewerId: string, role: 'player' | 'spectator'): GameState {
   const c = structuredClone(s) as GameState;

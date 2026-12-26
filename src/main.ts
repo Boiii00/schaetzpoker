@@ -2,7 +2,7 @@ import './styles.css';
 import { Net, makeRoomCode, storedSecret } from './core/network';
 import {
   createGame, makePlayer, startRound, finishEstimating, revealHint1, revealHint2,
-  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn,
+  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate,
 } from './core/game';
 import { QUESTIONS } from './core/questions';
 import { fmt, isInGame } from './core/poker';
@@ -370,8 +370,20 @@ function renderAll() {
       prevQuestionKey = qKey;
       const qb = $('#round-ui .question-box');
       if (qb) { qb.classList.remove('deal-flip'); void qb.offsetWidth; qb.classList.add('deal-flip'); window.setTimeout(() => qb.classList.remove('deal-flip'), 700); }
+      if (canUserEstimate(s, myId, role)) {
+        window.setTimeout(() => {
+          const inp = $('#est-input') as HTMLInputElement | null;
+          inp?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (window.matchMedia('(pointer:fine)').matches) inp?.focus({ preventScroll: true });
+        }, 80);
+      }
     }
   }
+
+  // Während der Schätzphase: Balken ausblenden, damit das Eingabefeld sofort sichtbar ist (Handy & PC)
+  const hideBars = s.phase === 'estimating';
+  $('#bars').classList.toggle('hidden', hideBars);
+  const barsDiv = $('#bars-divider'); if (barsDiv) barsDiv.classList.toggle('hidden', hideBars);
 
   // Balken + Flip-Animation
   const newRev = { h1: s.hint1Revealed, h2: s.hint2Revealed, sol: s.answerRevealed };
@@ -426,7 +438,7 @@ function renderActionField(s: GameState) {
   const timerHtml = `<div class="timer-big" data-timer>–:––</div><div class="timer-track"><div class="timer-fill" data-timerfill style="width:100%"></div></div>`;
   let head = '';
   if (s.phase === 'estimating') {
-    const canEstimate = role !== 'spectator' && !!me && me.status === 'active' && me.estimate === undefined;
+    const canEstimate = canUserEstimate(s, myId, role);
     let estHtml = '';
     if (role === 'spectator') {
       head = `<div class="last-action">📺 Du siehst nur zu – die Spieler schätzen auf ihrem Handy.</div>${viewerQrHtml()}`;
