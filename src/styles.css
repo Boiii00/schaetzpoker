@@ -357,3 +357,98 @@ body.tv .qr-banner-text{font-size:1.3rem}
   .col-center .bar{min-height:110px}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ============================================================
+   Animation überall: sanfte Dauer- & Einfahr-Bewegungen
+   ============================================================ */
+/* Hintergrund-Glow driftet langsam */
+body::after{content:"";position:fixed;inset:-10%;background:radial-gradient(circle at 30% 20%,rgba(255,47,179,.07),transparent 45%),radial-gradient(circle at 75% 80%,rgba(0,200,255,.06),transparent 45%);pointer-events:none;z-index:0;animation:bgDrift 18s ease-in-out infinite alternate}
+@keyframes bgDrift{from{transform:translate(-2%,-1%) scale(1)}to{transform:translate(2%,2%) scale(1.06)}}
+/* Screens sanft einblenden */
+#app .screen:not(.hidden){animation:screenIn .45s ease both}
+@keyframes screenIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+/* Lobby-Elemente gestaffelt einfliegen */
+.lobby-wrap>*{animation:fadeUp .6s cubic-bezier(.2,.8,.3,1) both}
+.lobby-wrap>*:nth-child(2){animation-delay:.08s}.lobby-wrap>*:nth-child(3){animation-delay:.16s}.lobby-wrap>*:nth-child(4){animation-delay:.24s}.lobby-wrap>*:nth-child(5){animation-delay:.32s}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+/* Logo: Farbverlauf wandert, Suffixe hüpfen sanft */
+.logo .main{background-size:200% 100%;animation:logoShimmer 6s ease-in-out infinite alternate}
+@keyframes logoShimmer{from{background-position:0% 0}to{background-position:100% 0}}
+.logo .suffix{display:inline-block;animation:suitBob 3s ease-in-out infinite}
+@keyframes suitBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+/* Buttons: Hover hebt an, Primär pulsiert dezent */
+.btn:hover{transform:translateY(-2px)}
+.btn.primary{animation:neonShift 5s ease-in-out infinite alternate,ctaPulse 2.6s ease-in-out infinite}
+@keyframes ctaPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12)}}
+.btn:active{transform:scale(.95)}
+/* Karten & Infoleiste: Hover-Lift, Glas-Shine */
+.card,.question-box,.action-field{transition:transform .25s ease,box-shadow .25s ease}
+.card:hover{transform:translateY(-2px)}
+.info-bar{animation:barIn .5s ease both}
+@keyframes barIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.info-field .info-icon{display:inline-block;animation:suitBob 3.4s ease-in-out infinite}
+.info-field:nth-child(2) .info-icon{animation-delay:.4s}.info-field:nth-child(3) .info-icon{animation-delay:.8s}.info-field:nth-child(4) .info-icon{animation-delay:1.2s}
+/* Pot „bumpt“ bei Änderung */
+#info-pot.pot-bump{display:inline-block;animation:potBump .45s ease}
+@keyframes potBump{0%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* Fragekarte: sanfter Glow-Atem */
+.question-box{animation:cardGlow 3.6s ease-in-out infinite alternate}
+@keyframes cardGlow{from{box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 14px rgba(255,47,179,.08),inset 0 1px 0 rgba(255,255,255,.06)}to{box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 28px rgba(255,47,179,.20),inset 0 1px 0 rgba(255,255,255,.08)}}
+/* Balken: Muster läuft, Schloss wippt, offene Balken glühen sanft */
+.bar.hiddenbar{animation:patternMove 6s linear infinite}
+@keyframes patternMove{from{background-position:0 0}to{background-position:56px 0}}
+.bar .bar-title span{display:inline-block;animation:suitBob 2.6s ease-in-out infinite}
+.bar.open{animation:barGlow 2.8s ease-in-out infinite alternate}
+@keyframes barGlow{from{filter:brightness(1)}to{filter:brightness(1.12)}}
+.bar .side{animation:sideSpin 7s ease-in-out infinite alternate}
+@keyframes sideSpin{from{transform:translateY(-50%) rotate(-6deg)}to{transform:translateY(-50%) rotate(10deg)}}
+/* Timer: Gefahr pulsiert, Füllung ist gestreift laufend */
+.timer-big.danger{animation:timerBlink .8s ease-in-out infinite}
+@keyframes timerBlink{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.75}}
+.timer-fill{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 8px,transparent 8px 16px),linear-gradient(90deg,var(--gold),var(--emerald));animation:stripesMove 1s linear infinite}
+@keyframes stripesMove{from{background-position:0 0,0 0}to{background-position:22px 0,0 0}}
+.timer-fill.danger{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 8px,transparent 8px 16px),linear-gradient(90deg,#ff5a5a,#8b0000)}
+/* Spieler-Karten: Avatar-Shine, Status-Puls, Marker-Glow */
+.pcard .avarea::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.16) 48%,transparent 62%);transform:translateX(-120%);animation:shineSweep 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes shineSweep{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.pcard .status-pill.turnst{animation:statusPulse 1.4s ease-in-out infinite}
+@keyframes statusPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+.marker.D{animation:markerGlow 2s ease-in-out infinite}
+@keyframes markerGlow{0%,100%{box-shadow:0 0 6px var(--gold)}50%{box-shadow:0 0 16px var(--gold)}}
+/* Aktions-Knöpfe fahren beim Dransein gestaffelt ein */
+.bet-grid .btn,.quickrow .btn{animation:btnIn .35s cubic-bezier(.34,1.56,.64,1) both}
+.bet-grid .btn:nth-child(2){animation-delay:.06s}.bet-grid .btn:nth-child(3){animation-delay:.12s}.bet-grid .btn:nth-child(4){animation-delay:.18s}
+@keyframes btnIn{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+.bet-grid .btn:hover,.quickrow .btn:hover{transform:translateY(-2px)}
+/* Antwortfeld: Neon-Rahmen atmet, Label flackert minimal */
+.answer-field{animation:answerBorder 3s ease-in-out infinite alternate}
+@keyframes answerBorder{from{box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 14px rgba(255,47,179,.10)}to{box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 30px rgba(255,215,0,.22)}}
+.answer-label{animation:neonFlicker 4s linear infinite}
+@keyframes neonFlicker{0%,92%,96%,100%{opacity:1}94%,98%{opacity:.55}}
+/* Showdown-Zeilen gestaffelt einfliegen, Gewinner pulsiert */
+.sd-row{animation:fadeUp .45s ease both}
+.sd-row:nth-child(2){animation-delay:.08s}.sd-row:nth-child(3){animation-delay:.16s}.sd-row:nth-child(4){animation-delay:.24s}.sd-row:nth-child(5){animation-delay:.32s}.sd-row:nth-child(6){animation-delay:.4s}.sd-row:nth-child(7){animation-delay:.48s}.sd-row:nth-child(8){animation-delay:.56s}
+.sd-row.winner{animation:fadeUp .45s ease both,winnerGlow 1.2s ease-in-out infinite alternate}
+@keyframes winnerGlow{from{box-shadow:0 0 12px rgba(255,215,0,.25)}to{box-shadow:0 0 34px rgba(255,215,0,.65)}}
+/* Spielautomat: Walzen wippen im Leerlauf, Schild glüht, Scheibe glänzt */
+.slot-reel{animation:reelIdle 2.8s ease-in-out infinite alternate}
+.slot-reel:nth-child(3){animation-delay:.45s}.slot-reel:nth-child(4){animation-delay:.9s}
+@keyframes reelIdle{from{transform:translateY(-1px)}to{transform:translateY(2px)}}
+.slot-screen::before{content:"";position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.09),transparent);transform:translateX(-160%) skewX(-12deg);animation:screenShine 3.8s ease-in-out infinite;pointer-events:none;z-index:1}
+@keyframes screenShine{0%,60%{transform:translateX(-160%) skewX(-12deg)}100%{transform:translateX(280%) skewX(-12deg)}}
+.slot-sign{animation:signGlow 2.2s ease-in-out infinite alternate}
+@keyframes signGlow{from{filter:drop-shadow(0 0 6px rgba(255,47,179,.5))}to{filter:drop-shadow(0 0 18px rgba(255,47,179,.9))}}
+/* QR-Banner & Avatar-Picker & Regeln */
+.qr-banner img{animation:qrPulse 2.4s ease-in-out infinite}
+@keyframes qrPulse{0%,100%{box-shadow:0 0 10px rgba(0,200,255,.25)}50%{box-shadow:0 0 24px rgba(0,200,255,.55)}}
+.avbtn{transition:transform .18s ease,border-color .18s ease}
+.avbtn:hover{transform:translateY(-3px) scale(1.08)}
+.rules-mini li{transition:transform .2s ease,border-color .2s ease}
+.rules-mini li:hover{transform:translateY(-3px);border-color:var(--gold)}
+.corner-chip:hover{animation:chipSpin .9s ease}
+@keyframes chipSpin{from{transform:rotate(0) scale(1.12)}to{transform:rotate(360deg) scale(1.12)}}
+/* Editor-Einträge */
+.ed-item{animation:fadeUp .4s ease both}
+/* Host-Leiste */
+.host-bar .btn{animation:btnIn .3s ease both}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

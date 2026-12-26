@@ -423,6 +423,7 @@ function renderAll() {
 }
 function countUpPot(target: number) {
   const el = $('#info-pot');
+  if (target !== shownPot) { el.classList.remove('pot-bump'); void el.offsetWidth; el.classList.add('pot-bump'); window.setTimeout(() => el.classList.remove('pot-bump'), 500); }
   const from = shownPot; const start = now();
   const step = () => {
     const t = Math.min(1, (now() - start) / 450);
@@ -606,6 +607,7 @@ function flyChip() {
   setTimeout(() => chip.remove(), 780);
 }
 function confetti() {
+  for (let i = 0; i < 6; i++) window.setTimeout(() => floatSuit(60 + Math.random() * (window.innerWidth - 120)), i * 220);
   const box = $('#confetti'); box.classList.remove('hidden'); box.innerHTML = '';
   const colors = ['#ff2fb3', '#ffd700', '#00c8ff', '#00d084', '#b366ff', '#f5f5f5'];
   for (let i = 0; i < 80; i++) {
