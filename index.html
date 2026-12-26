@@ -36,8 +36,9 @@
         <div class="seg" id="host-mode-seg" role="radiogroup" aria-label="Host-Modus">
           <button class="segbtn active" data-hostmode="play" role="radio" aria-checked="true">Ich spiele mit</button>
           <button class="segbtn" data-hostmode="moderate" role="radio" aria-checked="false">Ich moderiere nur</button>
+          <button class="segbtn" data-hostmode="display" role="radio" aria-checked="false">Nur Anzeige (Kahoot)</button>
         </div>
-        <p class="hint-small">Als moderierender Host siehst du alle Schätzungen und Lösungen. Als spielender Host siehst du – wie alle – keine Geheimnisse vorab.</p>
+        <p class="hint-small">„Nur Anzeige (Kahoot)“: Dieses Gerät zeigt nur das Spiel + großen QR-Code – alle antworten auf ihrem Handy. Moderieren = du siehst alle Schätzungen. Spielen = du bist selbst dabei.</p>
         <label class="check"><input type="checkbox" id="chk-bots" /> Test-Bots hinzufügen (3 Computergegner)</label>
         <hr class="sep"/>
         <label class="flabel" for="inp-code">Raum-Code (6 Zeichen)</label>
@@ -139,6 +140,7 @@
       <aside class="col-side" id="col-left" aria-label="Spieler links"></aside>
 
       <main class="col-center">
+        <div id="qr-banner" class="qr-banner hidden"></div>
         <div class="info-bar" id="info-bar">
           <div class="info-field"><span class="info-icon">🎴</span><span class="info-label">Runde</span><span class="info-value" id="info-round">–</span></div>
           <div class="info-field"><span class="info-icon">💰</span><span class="info-label">Gesamtpot</span><span class="info-value" id="info-pot">0</span></div>

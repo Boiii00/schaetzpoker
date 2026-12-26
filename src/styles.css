@@ -286,6 +286,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 body.tv .viewer-qr img{width:170px;height:170px}
 body.tv .viewer-qr-text{font-size:1.25rem}
 .estbox{width:100%}
+/* Kahoot-QR-Banner (dauerhaft auf Anzeige-/Moderator-Geräten) */
+.qr-banner{display:flex;align-items:center;gap:14px;justify-content:center;background:linear-gradient(160deg,rgba(22,28,44,.95),rgba(10,14,24,.95));border:1px solid rgba(0,200,255,.45);border-radius:14px;padding:10px 16px;margin:4px auto 10px;max-width:920px;box-shadow:0 0 26px rgba(0,200,255,.18);width:100%}
+.qr-banner img{width:96px;height:96px;background:#fff;border-radius:10px;padding:5px;flex:none}
+.qr-banner-text{line-height:1.4;color:var(--text-dim);font-size:1rem}
+.qr-banner-text strong{font-family:'Playfair Display',serif;color:var(--text);font-size:1.3rem}
+body.tv .qr-banner img{width:150px;height:150px}
+body.tv .qr-banner-text{font-size:1.3rem}
+@media (max-width:599px){.qr-banner img{width:68px;height:68px}.qr-banner-text{font-size:.9rem}.qr-banner-text strong{font-size:1.05rem}}
 /* ---------- Breite Layouts wie quizpoker1: Fenster breiter ziehen = alles breiter & nebeneinander ---------- */
 .lobby-top-row{display:flex;flex-direction:column;gap:16px}
 .lobby-top-row .slot-machine{display:flex;flex-direction:column}

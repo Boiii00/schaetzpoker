@@ -1,4 +1,4 @@
-export type HostMode = 'play' | 'moderate';
+export type HostMode = 'play' | 'moderate' | 'display';
 export type Role = 'player' | 'spectator';
 export type Phase =
   | 'lobby' | 'estimating'

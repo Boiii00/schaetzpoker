@@ -356,6 +356,7 @@ function renderAll() {
 
   const note = $('#note-banner');
   if (s.note) { note.textContent = s.note; note.classList.remove('hidden'); } else note.classList.add('hidden');
+  renderQrBanner(s);
 
   const inLobbyPhase = s.phase === 'lobby';
   $('#waiting-box').classList.toggle('hidden', !inLobbyPhase);
@@ -436,6 +437,8 @@ function renderActionField(s: GameState) {
       head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> – gesperrt, warte auf die Runde.</div>`;
     } else if (me && me.status === 'waiting') {
       head = `<div class="last-action">⏳ Du bist zu dieser Runde dazugestoßen – deine erste Schätzung gibst du in der nächsten Runde ab.</div>`;
+    } else if (isHost && game?.hostMode === 'display') {
+      head = `<div class="last-action">📺 Kahoot-Anzeige: Dieses Gerät zeigt nur – geschätzt wird auf den Handys der Spieler (QR-Code oben).</div>`;
     } else if (isHost && game?.hostMode === 'moderate') {
       head = `<div class="last-action">🎛 Du moderierst nur (kein Spieler-Platz). Alle Schätzungen siehst du unten – die Spieler geben sie auf ihrem Handy ab.</div>`;
     } else if (me) {
@@ -475,20 +478,28 @@ function renderActionField(s: GameState) {
   }
   if (role === 'spectator') void ensureViewerQr();
 }
+function renderQrBanner(s: GameState) {
+  const banner = $('#qr-banner');
+  const showBanner = role === 'spectator' || (isHost && (s.hostMode === 'moderate' || s.hostMode === 'display'));
+  if (!showBanner || !roomCode) { banner.classList.add('hidden'); banner.innerHTML = ''; return; }
+  banner.classList.remove('hidden');
+  banner.innerHTML = `<img data-qr-banner alt="QR-Code zum Mitspielen"/><div class="qr-banner-text"><strong>📱 Spielt jetzt mit!</strong><br>QR-Code mit der Handy-Kamera scannen<br><span class="room-code">${esc(roomCode)}</span> <span style="opacity:.8">· Antworten am Handy</span></div>`;
+  void ensureViewerQr();
+}
 function viewerQrHtml(): string {
   return `<div class="viewer-qr"><img data-viewer-qr alt="QR-Code: Mitspieler scannen und beitreten"/><div class="viewer-qr-text"><strong>📱 Mitspielen per Handy</strong><br>QR-Code scannen → Name eingeben → Schätzung am Handy abgeben.<br><span class="room-code">${esc(roomCode || '------')}</span></div></div>`;
 }
 let viewerQrCache: { code: string; url: string } | null = null;
 async function ensureViewerQr() {
-  const img = document.querySelector('[data-viewer-qr]') as HTMLImageElement | null;
-  if (!img || !roomCode) return;
+  const imgs = $$('[data-viewer-qr], [data-qr-banner]') as HTMLImageElement[];
+  if (!imgs.length || !roomCode) return;
   if (viewerQrCache?.code !== roomCode) {
     try {
       const link = `${location.origin}${location.pathname}?code=${roomCode}`;
       viewerQrCache = { code: roomCode, url: await QRCode.toDataURL(link, { width: 360, margin: 1 }) };
     } catch { return; }
   }
-  img.src = viewerQrCache.url;
+  imgs.forEach(img => { img.src = viewerQrCache!.url; });
 }
 function renderControls(s: GameState) {
   const box = $('#controls');
@@ -550,6 +561,7 @@ function renderHostBar(s: GameState) {
   if (BETTING.includes(s.phase) || s.phase === 'estimating') h += B('host-pause', s.paused ? '▶ Weiter' : '⏸ Pause');
   if (!['lobby', 'gameOver'].includes(s.phase)) h += B('host-abort', '⛔ Runde abbrechen');
   if (game && game.hostMode === 'moderate') h += `<span class="hint-small" style="align-self:center">🎛 Moderator: du siehst alle Schätzungen &amp; Lösungen.</span>`;
+  if (game && game.hostMode === 'display') h += `<span class="hint-small" style="align-self:center">📺 Nur Anzeige: Spieler antworten per QR-Code am Handy.</span>`;
   bar.innerHTML = h;
 }
 
@@ -963,6 +975,13 @@ function init() {
   const params = new URLSearchParams(location.search);
   const code = params.get('code');
   if (code) ($('#inp-code') as HTMLInputElement).value = code.toUpperCase();
+  // Kahoot-Flow: QR gescannt + Name schon bekannt -> direkt als Spieler beitreten
+  if (code && localStorage.getItem('sp-name')?.trim()) {
+    const hs = loadHostSave();
+    if (!hs || hs.code !== code.toUpperCase()) {
+      setTimeout(() => void joinRoom(code, false), 400);
+    }
+  }
   const last = localStorage.getItem('sp-last-room');
   if (last) {
     try {
