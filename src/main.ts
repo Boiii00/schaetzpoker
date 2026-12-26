@@ -2,7 +2,7 @@ import './styles.css';
 import { Net, makeRoomCode, storedSecret } from './core/network';
 import {
   createGame, makePlayer, startRound, finishEstimating, revealHint1, revealHint2,
-  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate,
+  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate, autoProgressStep, noOneCanAct,
 } from './core/game';
 import { QUESTIONS } from './core/questions';
 import { fmt, isInGame } from './core/poker';
@@ -41,6 +41,9 @@ let autoFinishTimer: number | undefined;
 let lastBotAt = 0;
 let shownPot = 0;
 let pausedRemainingMs = 0;
+let resumeRemainingMs = 0;
+let resumeDurationSec = 0;
+let lastAutoAt = 0;
 
 const BETTING = ['betting1', 'betting2', 'betting3', 'betting4'];
 const myPlayer = () => game?.players.find(p => p.id === myId);
@@ -86,9 +89,18 @@ function loadHostSave(): { code: string; hostMode: HostMode; state: GameState } 
 function applyTimerAfterChange() {
   if (!game || !isHost) return;
   if (game.paused) { game.endsAt = null; return; }
-  if (game.phase === 'estimating') { game.durationSec = 120; game.endsAt = now() + 120000; }
-  else if (BETTING.includes(game.phase)) { game.durationSec = 60; game.endsAt = now() + 60000; }
-  else { game.endsAt = null; game.durationSec = 0; }
+  let dur = 0;
+  if (game.phase === 'estimating') dur = 120;
+  else if (BETTING.includes(game.phase)) dur = 60;
+  else if (game.phase === 'hint1' || game.phase === 'hint2' || game.phase === 'reveal') dur = 15; // danach automatisch aufdecken
+  if (!dur) { game.endsAt = null; game.durationSec = 0; resumeRemainingMs = 0; return; }
+  if (resumeRemainingMs > 0) {
+    game.endsAt = now() + resumeRemainingMs;
+    game.durationSec = resumeDurationSec || dur;
+    resumeRemainingMs = 0; resumeDurationSec = 0;
+  } else {
+    game.durationSec = dur; game.endsAt = now() + dur * 1000;
+  }
 }
 function broadcastSync() {
   if (!net || !game || !isHost) return;
@@ -113,13 +125,21 @@ function afterHostChange() {
 function hostTick() {
   if (!isHost || !game || game.paused) return;
   const t = now();
+  // All-in-Runout: Niemand kann setzen -> Hinweise/Lösung/Showdown laufen automatisch durch
+  if (noOneCanAct(game) && (BETTING.includes(game.phase) || game.phase === 'hint1' || game.phase === 'hint2' || game.phase === 'reveal') && t - lastAutoAt > 900) {
+    lastAutoAt = t;
+    if (autoProgressStep(game)) { afterHostChange(); return; }
+  }
   if (BETTING.includes(game.phase)) {
     const cur = game.players[game.activeIndex];
     if (cur?.bot && cur.status === 'active' && t - lastBotAt > 900) { lastBotAt = t; botAct(cur.id); afterHostChange(); return; }
   }
   if (game.endsAt && t >= game.endsAt) {
     if (game.phase === 'estimating') finishEstimating(game);
-    else if (BETTING.includes(game.phase)) autoAction(game);
+    else if (BETTING.includes(game.phase)) { if (!autoAction(game)) return; }
+    else if (game.phase === 'hint1') revealHint1(game);
+    else if (game.phase === 'hint2') revealHint2(game);
+    else if (game.phase === 'reveal') revealAnswer(game);
     else return;
     afterHostChange();
   }
@@ -166,7 +186,7 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
     case 'reveal2': revealHint2(s); break;
     case 'revealAnswer': revealAnswer(s); break;
     case 'pause':
-      if (s.paused) { s.paused = false; if (s.endsAt === null && pausedRemainingMs > 0) { s.endsAt = now() + pausedRemainingMs; } }
+      if (s.paused) { s.paused = false; resumeRemainingMs = pausedRemainingMs; resumeDurationSec = s.durationSec; }
       else { pausedRemainingMs = Math.max(0, (s.endsAt ?? now()) - now()); s.paused = true; }
       break;
     case 'abort': abortRound(s); break;
@@ -329,7 +349,7 @@ function estimatesGridHtml(): string {
   return `<div style="width:100%"><div class="bar-title" style="justify-content:center;margin-bottom:8px">🔐 SCHÄTZUNGEN (nur Moderator)</div><div class="estimates-grid">${cards}</div></div>`;
 }
 function showdownHtml(s: GameState): string {
-  const rows = [...s.players].filter(p => p.estimate !== undefined && p.status !== 'out')
+  const rows = [...s.players].filter(p => p.estimate !== undefined && (p.status === 'active' || p.status === 'allin'))
     .sort((a, b) => (a.diff ?? 1e18) - (b.diff ?? 1e18));
   const best = rows.length ? (rows[0].diff ?? Infinity) : Infinity;
   const winMap = new Map(s.winners.map(w => [w.playerId, w.amount]));
@@ -470,11 +490,11 @@ function renderActionField(s: GameState) {
     const labelMap: Record<string, string> = { betting1: 'Setzrunde 1', betting2: 'Setzrunde 2', betting3: 'Setzrunde 3', betting4: 'Setzrunde 4 (nach der Lösung – bluffen erlaubt!)' };
     box.innerHTML = `${timerHtml}${role === 'spectator' ? '<div class="viewer-hint">📺 Du siehst zu – gesetzt wird am Handy der Spieler</div>' : ''}<div class="bar-title">${esc(labelMap[s.phase] ?? '')}${s.paused ? ' · ⏸ pausiert' : ''}</div>${lastActionHtml(s)}<div>${mine ? '🎯 Du bist dran!' : `Am Zug: <strong>${esc(cur?.avatar ?? '')} ${esc(cur?.name ?? '–')}</strong>`}</div>`;
   } else if (s.phase === 'hint1') {
-    box.innerHTML = `<div class="last-action">💡 Setzrunde 1 beendet. ${isHost ? 'Decke jetzt Hinweis 1 auf.' : 'Der Host deckt Hinweis 1 auf …'}</div>`;
+    box.innerHTML = `${timerHtml}<div class="last-action">💡 Setzrunde 1 beendet. ${isHost ? 'Decke jetzt Hinweis 1 auf – oder warte, er öffnet sich automatisch.' : 'Der Host deckt Hinweis 1 auf (automatisch nach 15 s) …'}</div>`;
   } else if (s.phase === 'hint2') {
-    box.innerHTML = `<div class="last-action">💡💡 ${isHost ? 'Decke jetzt Hinweis 2 auf.' : 'Der Host deckt Hinweis 2 auf …'}</div>`;
+    box.innerHTML = `${timerHtml}<div class="last-action">💡💡 ${isHost ? 'Decke jetzt Hinweis 2 auf – oder warte, er öffnet sich automatisch.' : 'Der Host deckt Hinweis 2 auf (automatisch nach 15 s) …'}</div>`;
   } else if (s.phase === 'reveal') {
-    box.innerHTML = `<div class="last-action">🏆 ${isHost ? 'Decke jetzt die Lösung auf.' : 'Der Host deckt die Lösung auf …'}<br><small>Die Schätzungen der anderen bleiben geheim – bluffen ist erlaubt.</small></div>`;
+    box.innerHTML = `${timerHtml}<div class="last-action">🏆 ${isHost ? 'Decke jetzt die Lösung auf – oder warte, sie öffnet sich automatisch.' : 'Der Host deckt die Lösung auf (automatisch nach 15 s) …'}<br><small>Die Schätzungen der anderen bleiben geheim – bluffen ist erlaubt.</small></div>`;
   } else if (s.phase === 'showdown') {
     const answerTxt = s.question ? fmt(s.question.answer) : '';
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;

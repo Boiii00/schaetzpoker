@@ -164,6 +164,28 @@ function advanceAfterStreet(s: GameState) {
   }
 }
 
+/** Niemand kann mehr setzen (alle noch im Spiel sind All-in) – Runde muss automatisch durchlaufen. */
+export function noOneCanAct(s: GameState): boolean {
+  const alive = s.players.filter(stillInRound);
+  return alive.length >= 2 && !alive.some(p => p.status === 'active');
+}
+
+/**
+ * Einen automatischen Schritt im All-in-Runout ausführen:
+ * Setzrunde -> Hinweis aufdecken -> nächste Setzrunde -> … -> Lösung -> Showdown.
+ * Gibt true zurück, wenn ein Schritt ausgeführt wurde.
+ */
+export function autoProgressStep(s: GameState): boolean {
+  if (!noOneCanAct(s)) return false;
+  if (s.phase === 'betting1' || s.phase === 'betting2' || s.phase === 'betting3' || s.phase === 'betting4') {
+    advanceAfterStreet(s); return true;
+  }
+  if (s.phase === 'hint1') { revealHint1(s); return true; }
+  if (s.phase === 'hint2') { revealHint2(s); return true; }
+  if (s.phase === 'reveal') { revealAnswer(s); return true; }
+  return false;
+}
+
 function startShowdown(s: GameState) {
   if (!s.question) return;
   s.estimatesRevealed = true;
@@ -195,7 +217,7 @@ export function applyAction(s: GameState, playerId: string, action: ActionType, 
     pay(toCall);
   } else if (action === 'raise') {
     const target = Math.round(amount);
-    if (target <= s.currentBet) return { ok: false, error: `Mindesterhöhung auf ${s.currentBet + s.minRaise}.` };
+    if (target < s.currentBet + s.minRaise) return { ok: false, error: `Mindesterhöhung auf ${s.currentBet + s.minRaise}.` };
     if (p.betStreet + p.chips < target) return { ok: false, error: 'Nicht genug Chips für diese Erhöhung.' };
     const inc = target - s.currentBet;
     const prevMin = s.minRaise;

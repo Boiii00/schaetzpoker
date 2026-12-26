@@ -39,7 +39,7 @@ export function firstToAct(players: Player[], dealer: number, sb: number, bb: nu
   const activeCount = players.filter(isInGame).length;
   let start: number;
   if (preflop) start = activeCount === 2 ? dealer : (bb + 1) % n;
-  else start = sb;
+  else start = activeCount === 2 ? bb : sb; // Heads-up nach dem Flop: BB (Nicht-Dealer) beginnt
   for (let i = 0; i < n; i++) {
     const idx = (start + i) % n;
     if (players[idx].status === 'active') return idx;

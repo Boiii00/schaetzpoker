@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { computeSidePots, distributeShowdown, blindsForRound, assignDealer } from '../src/core/poker';
-import { sanitizeFor, createGame, makePlayer, startRound, submitEstimate, finishEstimating, applyAction, revealHint1, revealHint2, revealAnswer, canUserEstimate } from '../src/core/game';
+import { computeSidePots, distributeShowdown, blindsForRound, assignDealer, firstToAct } from '../src/core/poker';
+import { sanitizeFor, createGame, makePlayer, startRound, submitEstimate, finishEstimating, applyAction, revealHint1, revealHint2, revealAnswer, canUserEstimate, autoProgressStep, noOneCanAct } from '../src/core/game';
 import { QUESTIONS } from '../src/core/questions';
 import type { Player } from '../src/types';
 
@@ -167,6 +167,56 @@ describe('Schätzfeld-Berechtigung (canUserEstimate)', () => {
     expect(canUserEstimate(s, 'a', 'player')).toBe(false);
     a.estimate = undefined; s.phase = 'betting1';
     expect(canUserEstimate(s, 'a', 'player')).toBe(false);
+  });
+});
+
+describe('All-in-Runout & Raise-Regeln', () => {
+  function threePlayerGame() {
+    const s = createGame('host', 'play');
+    s.players = [makePlayer('a', 'A', '🦊', 0), makePlayer('b', 'B', '🐼', 1), makePlayer('c', 'C', '🐸', 2)];
+    startRound(s, QUESTIONS);
+    for (const p of s.players) submitEstimate(s, p.id, s.question!.answer);
+    finishEstimating(s);
+    return s;
+  }
+  it('Heads-up: nach dem Flop beginnt der Big Blind (Nicht-Dealer)', () => {
+    const ps = [mk('a', 0), mk('b', 0)];
+    const r = assignDealer(ps, -1);
+    expect(firstToAct(ps, r.dealer, r.sb, r.bb, true)).toBe(r.dealer); // preflop: Dealer/SB
+    expect(firstToAct(ps, r.dealer, r.sb, r.bb, false)).toBe(r.bb); // postflop: BB
+  });
+  it('Mini-Raise unter Mindesterhöhung wird abgelehnt, gültige Erhöhung geht', () => {
+    const s = threePlayerGame();
+    const cur = s.players[s.activeIndex];
+    expect(applyAction(s, cur.id, 'raise', s.currentBet + 1).ok).toBe(false);
+    expect(applyAction(s, cur.id, 'raise', s.currentBet + s.minRaise).ok).toBe(true);
+  });
+  it('alle All-in: Runde läuft automatisch bis zum Showdown, Chips bleiben erhalten', () => {
+    const s = threePlayerGame();
+    let guard = 0;
+    while (s.phase === 'betting1' && guard++ < 10) {
+      const cur = s.players[s.activeIndex];
+      if (!cur) break;
+      expect(applyAction(s, cur.id, 'allin', 0).ok).toBe(true);
+      if (s.phase !== 'betting1') break;
+    }
+    expect(s.phase).toBe('hint1');
+    expect(noOneCanAct(s)).toBe(true);
+    const potBefore = s.players.reduce((sum, p) => sum + p.betRound, 0);
+    expect(potBefore).toBe(30000);
+    guard = 0;
+    while (s.phase !== 'showdown' && guard++ < 15) {
+      expect(autoProgressStep(s)).toBe(true);
+    }
+    expect(s.phase).toBe('showdown');
+    expect(s.winners.reduce((sum, w) => sum + w.amount, 0)).toBe(potBefore);
+    expect(s.players.reduce((sum, p) => sum + p.chips, 0)).toBe(30000);
+    expect(autoProgressStep(s)).toBe(false); // danach kein weiterer Schritt
+  });
+  it('autoProgressStep tut nichts, solange noch jemand setzen kann', () => {
+    const s = threePlayerGame();
+    expect(noOneCanAct(s)).toBe(false);
+    expect(autoProgressStep(s)).toBe(false);
   });
 });
 
