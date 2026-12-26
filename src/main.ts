@@ -628,10 +628,24 @@ function saveSlot() {
   localStorage.setItem('sp-slot-balance', String(slotBalance));
   localStorage.setItem('sp-slot-stats', JSON.stringify(slotStats));
 }
+let prankQrUrl: string | null = null;
+async function ensurePrankQr() {
+  const img = $('#slot-prank-qr') as HTMLImageElement | null;
+  if (!img) return;
+  if (!prankQrUrl) {
+    try { prankQrUrl = await QRCode.toDataURL('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { width: 240, margin: 1 }); }
+    catch { return; }
+  }
+  if (img.src !== prankQrUrl) img.src = prankQrUrl;
+}
 function renderSlot() {
   const bal = $('#slot-balance'); if (!bal) return;
   bal.textContent = fmt(slotBalance);
   bal.classList.toggle('low', slotBalance < SLOT_STAKE);
+  const prank = $('#slot-prank');
+  const low = slotBalance < SLOT_STAKE;
+  prank?.classList.toggle('hidden', !low);
+  if (low) void ensurePrankQr();
   const st = $('#slot-stats');
   if (st) st.textContent = slotStats.spins
     ? `Spins: ${slotStats.spins} · Gewinne: ${slotStats.wins} · Top-Gewinn: ${fmt(slotStats.topWin)} 🪙 · Auszahlungsquote ~${Math.round(exactRtp() * 100)} %`
@@ -663,9 +677,9 @@ function spinSlot() {
   const result = $('#slot-result'); const machine = $('#slot-machine');
   const reels = [0, 1, 2].map(i => $(`#slot-reel-${i}`));
   if (slotBalance < SLOT_STAKE) {
-    slotBalance += 1000; saveSlot(); renderSlot();
-    if (result) result.textContent = '🎁 Guthaben leer? +1.000 Spielmünzen aufs Haus – dreh weiter!';
-    sound.bet(); return;
+    renderSlot();
+    if (result) result.textContent = '🎰 Guthaben leer! Unten wartet eine Überraschung – oder hol dir +1.000 gratis.';
+    sound.warn(); return;
   }
   slotSpinning = true; slotBalance -= SLOT_STAKE; saveSlot(); renderSlot();
   machine.classList.add('spinning'); machine.classList.remove('win');
@@ -866,6 +880,10 @@ function bindEvents() {
     else void document.documentElement.requestFullscreen?.().catch(() => undefined);
   });
   $('#btn-slot-spin').addEventListener('click', spinSlot);
+  $('#btn-slot-refill').addEventListener('click', () => {
+    slotBalance += 1000; saveSlot(); renderSlot(); sound.slotWin(false);
+    const r = $('#slot-result'); if (r) r.textContent = '🎁 +1.000 Spielmünzen aufs Haus – dreh weiter!';
+  });
   renderSlot();
   $('#btn-leave').addEventListener('click', () => {
     if (confirm('Spiel verlassen?')) { net?.destroy(); location.href = location.pathname; }
