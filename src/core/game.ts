@@ -288,8 +288,8 @@ export function sanitizeFor(s: GameState, viewerId: string, role: 'player' | 'sp
   for (const p of c.players) {
     const own = p.id === viewerId;
     if (!revealAllEstimates && !own) p.estimate = undefined;
-    if (!s.answerRevealed || (!own && !viewerIsModerator)) p.diff = undefined;
-    if (!revealAllEstimates && !own) p.diff = undefined;
+    if (!s.answerRevealed) p.diff = undefined;
+    if (!revealAllEstimates && !own) p.diff = undefined; // beim Showdown sind alle Δ sichtbar (Scoreboard), in betting4 nur eigene
   }
   if (c.question) {
     if (!s.hint1Revealed && !viewerIsModerator) c.question.hint1 = '';

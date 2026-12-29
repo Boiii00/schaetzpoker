@@ -126,6 +126,21 @@ describe('Geheimhaltung (Sanitizing)', () => {
     expect(viewA.question!.hint2).toBe('');
     expect(viewA.question!.answer).toBeUndefined();
   });
+  it('Δ-Werte: in betting4 nur eigene sichtbar, beim Showdown alle (Scoreboard)', () => {
+    const s = createGame('host', 'play');
+    const a = makePlayer('a', 'Anna', '🦊', 0); a.estimate = 18; a.diff = 13;
+    const b = makePlayer('b', 'Ben', '🐼', 1); b.estimate = 5; b.diff = 0;
+    s.players = [a, b]; s.answerRevealed = true;
+    s.question = { id: 'qx', question: 'Wie viele?', hint1: 'H1', hint2: 'H2', answer: 5, category: 'Test' };
+    s.phase = 'betting4';
+    const during = sanitizeFor(s, 'a', 'player');
+    expect(during.players[0].diff).toBe(13);
+    expect(during.players[1].diff).toBeUndefined();
+    s.phase = 'showdown'; s.estimatesRevealed = true;
+    const atShowdown = sanitizeFor(s, 'a', 'player');
+    expect(atShowdown.players[1].diff).toBe(0);
+    expect(atShowdown.players[1].estimate).toBe(5);
+  });
   it('moderierender Host sieht alles, Zuschauer nicht', () => {
     const s = createGame('host', 'moderate');
     const a = makePlayer('a', 'Anna', '🦊', 0); a.estimate = 42;
