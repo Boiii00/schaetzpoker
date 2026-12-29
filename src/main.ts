@@ -349,17 +349,43 @@ function estimatesGridHtml(): string {
     `<div class="estimate-card"><div class="en">${esc(p.avatar)} ${esc(p.name)}</div><div class="ev">${p.estimate !== undefined ? esc(fmt(p.estimate)) : '—'}</div></div>`).join('');
   return `<div style="width:100%"><div class="bar-title" style="justify-content:center;margin-bottom:8px">🔐 SCHÄTZUNGEN (nur Moderator)</div><div class="estimates-grid">${cards}</div></div>`;
 }
-function showdownHtml(s: GameState): string {
-  const rows = [...s.players].filter(p => p.estimate !== undefined && (p.status === 'active' || p.status === 'allin'))
-    .sort((a, b) => (a.diff ?? 1e18) - (b.diff ?? 1e18));
-  const best = rows.length ? (rows[0].diff ?? Infinity) : Infinity;
+function scoreboardHtml(s: GameState, final = false): string {
   const winMap = new Map(s.winners.map(w => [w.playerId, w.amount]));
-  return `<div class="showdown-list">${rows.map(p => {
-    const isWin = (p.diff ?? Infinity) === best && (winMap.get(p.id) ?? 0) > 0;
-    return `<div class="sd-row ${isWin ? 'winner' : ''}"><span class="mini-av" style="${avStyle(p)}">${esc(p.avatar)}</span>
-      <span class="grow"><strong>${esc(p.name)}</strong><br><small>Schätzung ${esc(fmt(p.estimate ?? 0))}${winMap.has(p.id) ? ` · <span class="sd-winamt">+${esc(fmt(winMap.get(p.id)!))} 🪙</span>` : ''}</small></span>
-      <span class="diff">Δ ${p.diff !== undefined ? esc(fmt(p.diff)) : '–'}</span></div>`;
-  }).join('') || '<p>Noch keine Schätzungen sichtbar.</p>'}</div>`;
+  const inRound = (p: Player) => p.status === 'active' || p.status === 'allin';
+  const group = (p: Player) => final ? 0 : inRound(p) ? 0 : p.status === 'folded' ? 1 : 2;
+  const rows = [...s.players].sort((a, b) => {
+    if (final) return b.chips - a.chips || a.seat - b.seat;
+    return group(a) - group(b) || (a.diff ?? 1e18) - (b.diff ?? 1e18) || a.seat - b.seat;
+  });
+  const rankOf = (p: Player): string => {
+    if (final) return `${1 + s.players.filter(x => x.chips > p.chips).length}.`;
+    if (inRound(p) && p.diff !== undefined) return `${1 + s.players.filter(x => inRound(x) && x.diff !== undefined && x.diff < p.diff!).length}.`;
+    return '—';
+  };
+  const answerTxt = s.question ? fmt(s.question.answer) : '–';
+  const title = final ? '🏆 ENDSTAND' : `🏁 SCOREBOARD · Runde ${s.round}`;
+  const head = `<div class="sb-head"><span class="sb-pos">Platz</span><span>Spieler</span><span>Schätzung</span><span>Δ</span><span>Ergebnis</span><span>Chips</span></div>`;
+  const body = rows.map(p => {
+    const won = winMap.get(p.id) ?? 0;
+    const before = s.chipsAtRoundStart?.[p.id] ?? p.chips;
+    const delta = p.chips - before;
+    const result = won > 0 ? `<span class="sb-win">+${esc(fmt(won))} 🪙</span>`
+      : final && p.id === s.gameWinnerId ? '<span class="sb-win">🏆 Sieger</span>'
+      : p.status === 'folded' ? '<span class="sb-fold">Gefaltet</span>'
+      : p.status === 'out' ? '<span class="sb-fold">Ausgeschieden</span>'
+      : '<span>—</span>';
+    const cls = won > 0 ? 'sb-winner' : p.status === 'folded' ? 'sb-folded' : p.status === 'out' ? 'sb-out' : '';
+    return `<div class="sb-row ${cls}">
+      <span class="sb-pos">${esc(rankOf(p))}</span>
+      <span class="sb-name"><span class="mini-av" style="${avStyle(p)}">${esc(p.avatar)}</span><strong>${esc(p.name)}</strong></span>
+      <span class="sb-est">${p.estimate !== undefined ? esc(fmt(p.estimate)) : '—'}</span>
+      <span class="sb-diff">${p.diff !== undefined ? 'Δ ' + esc(fmt(p.diff)) : '—'}</span>
+      <span>${result}</span>
+      <span class="sb-chips">${esc(fmt(before))} → <strong>${esc(fmt(p.chips))}</strong> <span class="${delta >= 0 ? 'sb-pos-delta' : 'sb-neg-delta'}">(${delta >= 0 ? '+' : ''}${esc(fmt(delta))})</span></span>
+    </div>`;
+  }).join('');
+  const total = s.players.reduce((sum, p) => sum + p.chips, 0);
+  return `<div class="scoreboard"><div class="sb-title">${esc(title)} <span class="sb-answer">Lösung: ${esc(answerTxt)}</span></div>${head}${body}<div class="sb-foot">Gesamt-Chips aller Spieler: ${esc(fmt(total))} 🪙</div></div>`;
 }
 
 function renderAll() {
@@ -501,14 +527,14 @@ function renderActionField(s: GameState) {
   } else if (s.phase === 'showdown') {
     const answerTxt = s.question ? fmt(s.question.answer) : '';
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;
-    box.innerHTML = `<div class="bar-title">SHOWDOWN · Lösung: ${esc(answerTxt)}</div>${showdownHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
+    box.innerHTML = `${scoreboardHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
   } else if (s.phase === 'roundEnd') {
     const wtxt = s.winners.map(w => `${esc(playerName(w.playerId))} +${esc(fmt(w.amount))}`).join(' · ');
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;
-    box.innerHTML = `<div class="last-action">🏁 Runde beendet${wtxt ? `: ${wtxt}` : ''}</div>${s.question ? showdownHtml(s) : ''}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
+    box.innerHTML = `<div class="last-action">🏁 Runde beendet${wtxt ? `: ${wtxt}` : ''}</div>${scoreboardHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
   } else if (s.phase === 'gameOver') {
     const gw = s.players.find(p => p.id === s.gameWinnerId);
-    box.innerHTML = `<div class="last-action">🏆 Spiel vorbei – Sieger: <strong>${esc(gw?.avatar ?? '')} ${esc(gw?.name ?? '–')}</strong></div>`;
+    box.innerHTML = `<div class="last-action">🏆 Spiel vorbei – Sieger: <strong>${esc(gw?.avatar ?? '')} ${esc(gw?.name ?? '–')}</strong></div>${scoreboardHtml(s, true)}`;
   } else {
     box.innerHTML = `<div class="last-action">Gleich geht’s los … der Host startet die Runde</div>${role === 'spectator' ? viewerQrHtml() : ''}`;
   }

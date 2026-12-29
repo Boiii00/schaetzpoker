@@ -31,6 +31,7 @@ export interface GameState {
   lastAction: LastAction | null;
   winners: WinRecord[]; sidePots: SidePot[];
   usedQuestionIds: string[];
+  chipsAtRoundStart: Record<string, number>;
   hostId: string; hostMode: HostMode;
   gameWinnerId: string | null; note: string | null;
 }

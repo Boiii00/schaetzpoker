@@ -221,6 +221,10 @@ describe('All-in-Runout & Raise-Regeln', () => {
     expect(s.players.reduce((sum, p) => sum + p.chips, 0)).toBe(30000);
     expect(autoProgressStep(s)).toBe(false); // danach kein weiterer Schritt
   });
+  it('Chip-Snapshot fürs Scoreboard wird beim Rundenstart gespeichert', () => {
+    const s = threePlayerGame();
+    expect(s.chipsAtRoundStart).toEqual({ a: 10000, b: 10000, c: 10000 });
+  });
   it('autoProgressStep tut nichts, solange noch jemand setzen kann', () => {
     const s = threePlayerGame();
     expect(noOneCanAct(s)).toBe(false);

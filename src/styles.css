@@ -127,6 +127,31 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .sd-row .diff{font-family:'Cinzel',serif;font-weight:900;color:var(--emerald);font-size:1.2rem}
 .sd-row.winner .diff{color:var(--gold)}
 .sd-winamt{color:var(--emerald);font-weight:800;font-family:'Rajdhani',sans-serif}
+/* Scoreboard nach jeder Runde */
+.scoreboard{width:100%;background:linear-gradient(165deg,rgba(22,28,44,.96),rgba(10,14,24,.96));border:1px solid var(--border);border-radius:14px;padding:12px 14px;box-shadow:0 18px 44px rgba(0,0,0,.5),0 0 20px rgba(255,47,179,.12);text-align:left}
+.sb-title{font-family:'Cinzel',serif;font-weight:900;letter-spacing:1px;color:var(--gold);text-align:center;font-size:1.05rem;margin-bottom:10px;text-shadow:0 0 12px rgba(255,215,0,.35)}
+.sb-answer{color:var(--text-dim);font-family:'Rajdhani',sans-serif;font-weight:700;font-size:.85rem;letter-spacing:.5px}
+.sb-head,.sb-row{display:grid;grid-template-columns:44px 1.35fr .8fr .55fr .95fr 1.5fr;gap:10px;align-items:center;padding:7px 8px}
+.sb-head{font-size:.64rem;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);border-bottom:1px solid var(--border-dim)}
+.sb-row{border-bottom:1px solid rgba(255,215,0,.08);font-size:.95rem;animation:fadeUp .4s ease both}
+.sb-row:nth-child(3){animation-delay:.05s}.sb-row:nth-child(4){animation-delay:.1s}.sb-row:nth-child(5){animation-delay:.15s}.sb-row:nth-child(6){animation-delay:.2s}.sb-row:nth-child(7){animation-delay:.25s}
+.sb-row.sb-winner{background:rgba(255,215,0,.13);border:1px solid rgba(255,215,0,.45);border-radius:10px;box-shadow:0 0 16px rgba(255,215,0,.22)}
+.sb-row.sb-folded{opacity:.6}
+.sb-row.sb-out{opacity:.4}
+.sb-pos{font-family:'Cinzel',serif;font-weight:900;color:var(--gold);text-align:center}
+.sb-name{display:flex;align-items:center;gap:8px;min-width:0}
+.sb-name strong{font-family:'Playfair Display',serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-name .mini-av{width:30px;height:30px;font-size:.95rem}
+.sb-est{font-family:'Cinzel',serif;font-weight:700}
+.sb-diff{font-family:'Cinzel',serif;font-weight:900;color:var(--emerald)}
+.sb-winner .sb-diff{color:var(--gold)}
+.sb-win{color:var(--emerald);font-weight:800}
+.sb-fold{color:#ff8f8f;font-weight:600}
+.sb-chips{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sb-pos-delta{color:var(--emerald);font-weight:800}
+.sb-neg-delta{color:#ff8f8f;font-weight:800}
+.sb-foot{text-align:center;color:var(--text-dim);font-size:.8rem;margin-top:8px;letter-spacing:.5px}
+@media (max-width:599px){.sb-head,.sb-row{grid-template-columns:30px 1.2fr .65fr .5fr .8fr 1.25fr;gap:6px;font-size:.8rem;padding:6px 4px}.sb-name .mini-av{width:24px;height:24px;font-size:.8rem}}
 /* PLAYER CARDS */
 .col-side{display:flex;flex-direction:column;gap:10px}
 .players-strip{display:none}

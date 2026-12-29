@@ -11,7 +11,7 @@ export function createGame(hostId: string, hostMode: HostMode): GameState {
     blindSB: 10, blindBB: 20, dealerIndex: -1, activeIndex: -1,
     question: null, hint1Revealed: false, hint2Revealed: false, answerRevealed: false, estimatesRevealed: false,
     endsAt: null, durationSec: 0, paused: false, lastAction: null,
-    winners: [], sidePots: [], usedQuestionIds: [], hostId, hostMode,
+    winners: [], sidePots: [], usedQuestionIds: [], chipsAtRoundStart: {}, hostId, hostMode,
     gameWinnerId: null, note: null,
   };
 }
@@ -37,6 +37,7 @@ export function startRound(s: GameState, pool: Question[]): boolean {
   s.blindSB = sb; s.blindBB = bb; s.minRaise = bb;
   s.question = pickQuestion(s, pool);
   if (!s.question) { s.note = 'Kein Fragenpaket geladen.'; return false; }
+  s.chipsAtRoundStart = Object.fromEntries(s.players.map(p => [p.id, p.chips]));
   s.hint1Revealed = s.hint2Revealed = s.answerRevealed = s.estimatesRevealed = false;
   s.winners = []; s.sidePots = []; s.lastAction = null; s.note = null; s.gameWinnerId = null;
   s.pot = 0; s.currentBet = 0;
