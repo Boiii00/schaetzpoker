@@ -289,14 +289,7 @@ describe('Kompletter Rundenablauf (Integration)', () => {
       if (s.phase !== 'betting3') break;
     }
     expect(s.phase).toBe('reveal');
-    revealAnswer(s); expect(s.phase).toBe('betting4');
-    guard = 0;
-    while (s.phase === 'betting4' && guard++ < 30) {
-      const cur = s.players[s.activeIndex]; if (!cur) break;
-      applyAction(s, cur.id, 'check', 0);
-      if (s.phase !== 'betting4') break;
-    }
-    expect(s.phase).toBe('showdown');
+    revealAnswer(s); expect(s.phase).toBe('showdown'); // keine Setzrunde 4 / kein Check nach der Lösung
     const total = s.players.reduce((sum, p) => sum + p.chips, 0);
     expect(total).toBe(30000); // Chips bleiben im System
     expect(s.winners.length).toBe(3); // Gleichstand: alle gleich nah dran -> teilen

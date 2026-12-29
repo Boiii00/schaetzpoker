@@ -523,7 +523,7 @@ function renderActionField(s: GameState) {
   } else if (s.phase === 'hint2') {
     box.innerHTML = `${timerHtml}<div class="last-action">💡💡 ${isHost ? 'Decke jetzt Hinweis 2 auf – oder warte, er öffnet sich automatisch.' : 'Der Host deckt Hinweis 2 auf (automatisch nach 15 s) …'}</div>`;
   } else if (s.phase === 'reveal') {
-    box.innerHTML = `${timerHtml}<div class="last-action">🏆 ${isHost ? 'Decke jetzt die Lösung auf – oder warte, sie öffnet sich automatisch.' : 'Der Host deckt die Lösung auf (automatisch nach 15 s) …'}<br><small>Die Schätzungen der anderen bleiben geheim – bluffen ist erlaubt.</small></div>`;
+    box.innerHTML = `${timerHtml}<div class="last-action">🏆 ${isHost ? 'Decke jetzt die Lösung auf – danach folgt sofort das Scoreboard.' : 'Der Host deckt die Lösung auf (automatisch nach 15 s) – danach folgt sofort das Scoreboard.'}</div>`;
   } else if (s.phase === 'showdown') {
     const answerTxt = s.question ? fmt(s.question.answer) : '';
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;

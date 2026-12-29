@@ -118,7 +118,8 @@ export function revealAnswer(s: GameState) {
   if (s.phase !== 'reveal' || !s.question) return;
   s.answerRevealed = true;
   for (const p of s.players) if (p.estimate !== undefined) p.diff = Math.abs(p.estimate - s.question.answer);
-  resetStreet(s, 'betting4');
+  // Keine Setzrunde 4 mehr: Nach der Lösung steht das Ergebnis fest -> direkt Showdown
+  startShowdown(s);
 }
 
 function streetComplete(s: GameState): boolean {
