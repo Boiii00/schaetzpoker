@@ -87,6 +87,8 @@ function loadHostSave(): { code: string; hostMode: HostMode; state: GameState } 
 }
 
 /* ---------- Timer (Host) ---------- */
+let timerPhase = '';
+let timerActive = -1;
 function applyTimerAfterChange() {
   if (!game || !isHost) return;
   if (game.paused) { game.endsAt = null; return; }
@@ -94,14 +96,18 @@ function applyTimerAfterChange() {
   if (game.phase === 'estimating') dur = 120;
   else if (BETTING.includes(game.phase)) dur = 60;
   else if (game.phase === 'hint1' || game.phase === 'hint2' || game.phase === 'reveal') dur = 15; // danach automatisch aufdecken
-  if (!dur) { game.endsAt = null; game.durationSec = 0; resumeRemainingMs = 0; return; }
+  if (!dur) { game.endsAt = null; game.durationSec = 0; resumeRemainingMs = 0; timerPhase = ''; timerActive = -1; return; }
   if (resumeRemainingMs > 0) {
     game.endsAt = now() + resumeRemainingMs;
     game.durationSec = resumeDurationSec || dur;
     resumeRemainingMs = 0; resumeDurationSec = 0;
+  } else if (game.endsAt && now() < game.endsAt && timerPhase === game.phase &&
+    (game.phase === 'estimating' || !BETTING.includes(game.phase) || timerActive === game.activeIndex)) {
+    return; // gleiche Phase/Zug läuft schon: Uhr NICHT zurücksetzen (z. B. bei Schätzungen anderer)
   } else {
     game.durationSec = dur; game.endsAt = now() + dur * 1000;
   }
+  timerPhase = game.phase; timerActive = game.activeIndex;
 }
 function broadcastSync() {
   if (!net || !game || !isHost) return;

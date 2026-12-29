@@ -115,7 +115,7 @@ describe('Showdown-Verteilung', () => {
 
 describe('Fragenpaket', () => {
   it('enthält mindestens 100 vollständige Fragen ohne doppelte IDs', () => {
-    expect(QUESTIONS.length).toBeGreaterThanOrEqual(100);
+    expect(QUESTIONS.length).toBeGreaterThanOrEqual(150);
     expect(new Set(QUESTIONS.map(q => q.id)).size).toBe(QUESTIONS.length);
     for (const q of QUESTIONS) {
       expect(q.question.length).toBeGreaterThan(5);
