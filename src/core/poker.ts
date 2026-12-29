@@ -36,10 +36,10 @@ export function assignDealer(players: Player[], prevDealerIndex: number): { deal
 /** Erster Spieler einer Setzrunde. Preflop: UTG (HU: Dealer/SB). Nachher: erster Aktiver ab SB. */
 export function firstToAct(players: Player[], dealer: number, sb: number, bb: number, preflop: boolean): number {
   const n = players.length;
-  const activeCount = players.filter(isInGame).length;
+  const headsUp = sb === dealer; // assignDealer setzt SB=Dealer nur im Heads-up
   let start: number;
-  if (preflop) start = activeCount === 2 ? dealer : (bb + 1) % n;
-  else start = activeCount === 2 ? bb : sb; // Heads-up nach dem Flop: BB (Nicht-Dealer) beginnt
+  if (preflop) start = headsUp ? dealer : (bb + 1) % n;
+  else start = headsUp ? bb : sb; // Heads-up nach dem Flop: BB (Nicht-Dealer) beginnt
   for (let i = 0; i < n; i++) {
     const idx = (start + i) % n;
     if (players[idx].status === 'active') return idx;
@@ -65,6 +65,7 @@ export function computeSidePots(players: Player[]): SidePot[] {
         amount: diff * inSlice.length,
         eligible: inSlice.filter(p => stillInRound(p)).map(p => p.id),
         winners: [],
+        contributors: inSlice.map(p => p.id),
       });
     }
     prev = level;
@@ -86,7 +87,12 @@ export function distributeShowdown(players: Player[], answer: number): { payouts
       .map(id => byId.get(id)!)
       .filter(p => p && p.estimate !== undefined);
     const pool = eligible.length ? eligible : pot.eligible.map(id => byId.get(id)!).filter(Boolean);
-    if (!pool.length) continue;
+    if (!pool.length) {
+      // Niemand mehr berechtigt (alle in diesem Schnitt gefaltet): Einsatzanteil zurückerstatten statt Chips verschwinden zu lassen
+      const per = pot.contributors.length ? pot.amount / pot.contributors.length : 0;
+      for (const id of pot.contributors) agg.set(id, (agg.get(id) ?? 0) + per);
+      continue;
+    }
     const best = Math.min(...pool.map(p => Math.abs((p.estimate ?? answer) - answer)));
     const winners = pool.filter(p => Math.abs((p.estimate ?? answer) - answer) === best)
       .sort((a, b) => a.seat - b.seat);

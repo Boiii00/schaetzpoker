@@ -119,7 +119,7 @@ function afterHostChange() {
   if (game.phase === 'estimating' && allEstimatesIn(game) && !autoFinishTimer) {
     autoFinishTimer = window.setTimeout(() => {
       autoFinishTimer = undefined;
-      if (game?.phase === 'estimating') { finishEstimating(game); afterHostChange(); }
+      if (game?.phase === 'estimating' && !game.paused) { finishEstimating(game); afterHostChange(); }
     }, 900);
   }
 }
@@ -192,8 +192,10 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
       break;
     case 'abort': abortRound(s); break;
     case 'newGame':
-      for (const p of s.players) { p.chips = 10000; p.status = 'waiting'; p.betRound = 0; p.betStreet = 0; p.estimate = undefined; p.diff = undefined; }
+      for (const p of s.players) { p.chips = 10000; p.status = 'waiting'; p.betRound = 0; p.betStreet = 0; p.estimate = undefined; p.diff = undefined; p.isDealer = p.isSB = p.isBB = false; }
       s.round = 0; s.usedQuestionIds = []; s.question = null; s.phase = 'lobby'; s.gameWinnerId = null; s.winners = []; s.note = null;
+      s.dealerIndex = -1; s.activeIndex = -1; s.pot = 0; s.currentBet = 0; s.sidePots = []; s.paused = false; s.endsAt = null; s.durationSec = 0;
+      s.hint1Revealed = s.hint2Revealed = s.answerRevealed = s.estimatesRevealed = false; s.lastAction = null; s.chipsAtRoundStart = {};
       break;
     case 'kick': {
       const id = String(payload.id ?? '');
@@ -201,7 +203,7 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
         s.players = s.players.filter(p => p.id !== id);
         spectators.delete(id);
         net?.sendTo(id, { type: 'kicked' });
-        setTimeout(() => { /* Verbindung wird beim nächsten Sync getrennt */ }, 50);
+        window.setTimeout(() => { try { net?.conns.get(id)?.close(); } catch { /* noop */ } net?.conns.delete(id); }, 350);
       } else s.note = 'Entfernen ist nur in der Lobby möglich.';
       break;
     }
@@ -270,7 +272,7 @@ function onClientData(data: unknown) {
   } else if (msg.type === 'error') {
     lobbyErr(msg.message ?? 'Fehler'); show('screen-lobby');
   } else if (msg.type === 'kicked') {
-    alert('Du wurdest vom Host entfernt.'); net?.destroy(); location.reload();
+    alert('Du wurdest vom Host entfernt.'); localStorage.removeItem('sp-last-room'); net?.destroy(); location.reload();
   }
 }
 
@@ -320,13 +322,6 @@ function renderPlayersInto(s: GameState) {
   $('#col-left').innerHTML = left;
   $('#col-right').innerHTML = right;
   $('#players-strip').innerHTML = all;
-}
-function barHtml(kind: 'hint1' | 'hint2' | 'sol', title: string, open: boolean, text: string, big = false): string {
-  const icon = open ? (kind === 'sol' ? '🏆' : '💡') : '🔒';
-  const cls = kind === 'hint1' ? 'hint1bar' : kind === 'hint2' ? 'hint2bar' : 'solbar';
-  const body = open ? (big ? `<div class="bar-text bignum">${esc(text)}</div>` : `<div class="bar-text">${esc(text)}</div>`)
-    : `<div class="bar-text" style="opacity:.55">Gleich wird aufgedeckt …</div><span class="side l">♠</span><span class="side r">♠</span>`;
-  return `<div class="bar-title"><span>${icon}</span> ${esc(title)}</div>${body}<span class="bar ${cls} ${open ? 'open' : 'hiddenbar'}" hidden></span>`;
 }
 function barEl(kind: 'hint1' | 'hint2' | 'sol', title: string, open: boolean, text: string, big = false): string {
   const icon = open ? (kind === 'sol' ? '🏆' : '💡') : '🔒';
@@ -993,7 +988,7 @@ function bindEvents() {
   });
   renderSlot();
   $('#btn-leave').addEventListener('click', () => {
-    if (confirm('Spiel verlassen?')) { net?.destroy(); location.href = location.pathname; }
+    if (confirm('Spiel verlassen?')) { localStorage.removeItem('sp-last-room'); net?.destroy(); location.href = location.pathname; }
   });
 
   // Beide Schätzfelder (Mitte + Handy-Leiste) synchron halten + Enter zum Absenden

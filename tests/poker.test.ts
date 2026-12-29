@@ -65,6 +65,20 @@ describe('Side Pots', () => {
     expect(pots[0].amount).toBe(3000);
     expect(pots[0].eligible.sort()).toEqual(['b', 'c']);
   });
+  it('Schnitt ohne Berechtigte: Einsatz wird zurückerstattet statt zu verschwinden', () => {
+    // a setzte 2000 und faltete danach; b und c nur je 1000 All-in
+    const ps = [
+      mk('a', 2000, { status: 'folded', estimate: 50 }),
+      mk('b', 1000, { estimate: 95 }),
+      mk('c', 1000, { estimate: 200 }),
+    ];
+    const { payouts, pots } = distributeShowdown(ps, 95);
+    const total = payouts.reduce((s, p) => s + p.amount, 0);
+    expect(total).toBe(4000); // kein Chipverlust
+    expect(payouts.find(p => p.playerId === 'a')?.amount).toBe(1000); // a bekommt Überhang zurück
+    expect(payouts.find(p => p.playerId === 'b')?.amount).toBe(3000); // Hauptpot 3×1000
+    expect(pots).toHaveLength(2);
+  });
   it('keine Einsätze -> keine Pots', () => {
     expect(computeSidePots([mk('a', 0), mk('b', 0)])).toEqual([]);
   });

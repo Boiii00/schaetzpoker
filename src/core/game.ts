@@ -32,11 +32,12 @@ export function pickQuestion(s: GameState, pool: Question[]): Question | null {
 export function startRound(s: GameState, pool: Question[]): boolean {
   const alive = s.players.filter(isInGame);
   if (alive.length < 2) { s.note = 'Mindestens 2 Spieler mit Chips nötig.'; return false; }
+  const question = pickQuestion(s, pool);
+  if (!question) { s.note = 'Kein Fragenpaket geladen.'; return false; } // erst ziehen, dann Zustand ändern
+  s.question = question;
   s.round += 1;
   const { sb, bb } = blindsForRound(s.round);
   s.blindSB = sb; s.blindBB = bb; s.minRaise = bb;
-  s.question = pickQuestion(s, pool);
-  if (!s.question) { s.note = 'Kein Fragenpaket geladen.'; return false; }
   s.chipsAtRoundStart = Object.fromEntries(s.players.map(p => [p.id, p.chips]));
   s.hint1Revealed = s.hint2Revealed = s.answerRevealed = s.estimatesRevealed = false;
   s.winners = []; s.sidePots = []; s.lastAction = null; s.note = null; s.gameWinnerId = null;
@@ -209,6 +210,7 @@ export function applyAction(s: GameState, playerId: string, action: ActionType, 
   const p = s.players[idx];
   if (p.status !== 'active') return { ok: false, error: 'Spieler ist nicht aktiv.' };
   const toCall = s.currentBet - p.betStreet;
+  s.note = null; // alte Fehler-Hinweise verschwinden bei der nächsten gültigen Aktion
   let paid = 0;
   const pay = (n: number) => { paid = Math.min(Math.max(0, n), p.chips); p.chips -= paid; p.betStreet += paid; p.betRound += paid; };
   if (action === 'fold') {

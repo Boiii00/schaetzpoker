@@ -16,7 +16,7 @@ export interface Player {
   betRound: number; betStreet: number; acted: boolean;
   isDealer: boolean; isSB: boolean; isBB: boolean;
 }
-export interface SidePot { amount: number; eligible: string[]; winners: string[]; }
+export interface SidePot { amount: number; eligible: string[]; winners: string[]; contributors: string[]; }
 export interface WinRecord { playerId: string; amount: number; }
 export interface LastAction { playerId: string; action: ActionType | 'estimate' | 'blinds'; amount: number; }
 
