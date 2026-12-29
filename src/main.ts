@@ -33,6 +33,7 @@ let selAvatar = parseInt(localStorage.getItem('sp-avatar') ?? '0', 10) || 0;
 let spectators = new Set<string>();
 let prevRevealed = { h1: false, h2: false, sol: false };
 let prevQuestionKey = '';
+let editingEstimate = false;
 let prevPhase = '';
 let confettiRound = -1;
 let lastActionSig = '';
@@ -437,6 +438,7 @@ function renderAll() {
     confettiRound = s.round; sound.win(); confetti();
   }
   if (s.phase === 'gameOver' && prevPhase !== 'gameOver') { sound.win(); confetti(); }
+  if (s.phase !== 'estimating') editingEstimate = false;
   if (s.phase !== 'showdown' && s.phase !== 'roundEnd') confettiRound = -1;
   prevPhase = s.phase;
   updateTimerDom();
@@ -459,15 +461,16 @@ function renderActionField(s: GameState) {
   const timerHtml = `<div class="timer-big" data-timer>–:––</div><div class="timer-track"><div class="timer-fill" data-timerfill style="width:100%"></div></div>`;
   let head = '';
   if (s.phase === 'estimating') {
-    const canEstimate = canUserEstimate(s, myId, role);
+    const canEstimate = canUserEstimate(s, myId, role) || (editingEstimate && role !== 'spectator' && !!me && me.status === 'active');
     let estHtml = '';
     if (role === 'spectator') {
       head = `<div class="last-action">📺 Du siehst nur zu – die Spieler schätzen auf ihrem Handy.</div>${viewerQrHtml()}`;
     } else if (canEstimate) {
-      head = `<div class="last-action">✍️ Geheime Schätzung abgeben – danach ist sie gesperrt!</div>`;
-      estHtml = `<div class="answer-field"><span class="corner tl">♠</span><span class="corner br">♥</span><div class="answer-label">Deine Schätzung</div><input id="est-input" class="answer-inp" type="number" step="any" inputmode="decimal" placeholder="Zahl eingeben" aria-label="Schätzung"/><br><button class="btn primary answer-btn" data-act="estimate">Bestätigen 🔒</button></div>`;
+      head = `<div class="last-action">✍️ Geheime Schätzung abgeben – erst nach dem Bestätigen gesperrt!</div><div id="est-hint" class="est-hint hidden">⚠️ Bitte zuerst eine Zahl eingeben!</div>`;
+      const prefill = editingEstimate && me?.estimate !== undefined ? String(me.estimate) : '';
+      estHtml = `<div class="answer-field"><span class="corner tl">♠</span><span class="corner br">♥</span><div class="answer-label">Deine Schätzung</div><input id="est-input" class="answer-inp est-input-val" type="number" step="any" inputmode="decimal" placeholder="Zahl eingeben" aria-label="Schätzung" value="${esc(prefill)}"/><br><button class="btn primary answer-btn" data-act="estimate">Bestätigen 🔒</button></div>`;
     } else if (me?.estimate !== undefined) {
-      head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> – gesperrt, warte auf die Runde.</div>`;
+      head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> &nbsp;<button class="btn small ghost" data-act="edit-estimate">✏️ Ändern</button></div><div class="hint-small text-center">Tippfehler? Bis die Zeit abläuft, kannst du korrigieren.</div>`;
     } else if (me && me.status === 'waiting') {
       head = `<div class="last-action">⏳ Du bist zu dieser Runde dazugestoßen – deine erste Schätzung gibst du in der nächsten Runde ab.</div>`;
     } else if (isHost && game?.hostMode === 'display') {
@@ -538,7 +541,13 @@ function renderControls(s: GameState) {
   const box = $('#controls');
   if (role === 'spectator' || !game) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   const me = myPlayer();
-  // Schätzfeld steht jetzt im Aktionsfeld (Mitte) – hier nur noch die Wett-Knöpfe
+  // Schätzfeld zusätzlich in der festen Handy-Leiste (immer sichtbar, synchron zum Feld in der Mitte)
+  if (s.phase === 'estimating' && me && me.status === 'active' && (canUserEstimate(s, myId, role) || editingEstimate)) {
+    box.classList.remove('hidden');
+    const prefill = editingEstimate && me.estimate !== undefined ? String(me.estimate) : '';
+    box.innerHTML = `<div class="estbox"><input class="inp est-input-val" type="number" step="any" inputmode="decimal" placeholder="Deine Schätzung" aria-label="Schätzung (unten)" value="${esc(prefill)}"/><button class="btn primary" data-act="estimate">Bestätigen 🔒</button></div>`;
+    return;
+  }
   const cur = s.players[s.activeIndex];
   const mine = BETTING.includes(s.phase) && me && cur && me.id === cur.id && me.status === 'active';
   if (!mine || !me) { box.classList.add('hidden'); box.innerHTML = ''; return; }
@@ -573,9 +582,19 @@ function renderControls(s: GameState) {
   });
 }
 function submitFromInput() {
-  const inp = $('#est-input') as HTMLInputElement | null; if (!inp) return;
-  const v = parseFloat(inp.value.replace(',', '.'));
-  if (!Number.isFinite(v)) { inp.focus(); return; }
+  const inputs = $$('.est-input-val') as HTMLInputElement[];
+  const inp = inputs.find(i => i.value.trim() !== '') || inputs[0] || ($('#est-input') as HTMLInputElement | null);
+  if (!inp) return;
+  const raw = inp.value.trim().replace(',', '.');
+  const v = parseFloat(raw);
+  if (raw === '' || !Number.isFinite(v)) {
+    // Leer/ungültig: schütteln + Hinweis statt stillschweigend mit 0 zu sperren
+    inputs.forEach(i => { i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); });
+    const hint = $('#est-hint'); if (hint) hint.classList.remove('hidden');
+    sound.warn();
+    return;
+  }
+  editingEstimate = false;
   sendEstimate(v); sound.bet();
 }
 function renderHostBar(s: GameState) {
@@ -951,6 +970,16 @@ function bindEvents() {
     if (confirm('Spiel verlassen?')) { net?.destroy(); location.href = location.pathname; }
   });
 
+  // Beide Schätzfelder (Mitte + Handy-Leiste) synchron halten + Enter zum Absenden
+  document.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.classList?.contains('est-input-val')) $$('.est-input-val').forEach(el => { if (el !== t) (el as HTMLInputElement).value = t.value; });
+  });
+  document.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if (e.key === 'Enter' && t.classList?.contains('est-input-val')) { e.preventDefault(); submitFromInput(); }
+  });
+
   // Delegation: Spielaktionen + Lobby-Buttons
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -977,6 +1006,11 @@ function bindEvents() {
     if (!el || el.hasAttribute('disabled')) return;
     const act = el.dataset.act ?? '';
     if (act === 'estimate') { submitFromInput(); return; }
+    if (act === 'edit-estimate') {
+      editingEstimate = true; renderAll();
+      window.setTimeout(() => { const inp = $('#est-input') as HTMLInputElement | null; inp?.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp?.focus({ preventScroll: true }); }, 60);
+      return;
+    }
     if (act === 'quick') {
       const s = viewState(); const me = myPlayer(); if (!s || !me) return;
       const slider = $('#raise-slider') as HTMLInputElement | null;

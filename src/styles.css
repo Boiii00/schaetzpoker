@@ -314,6 +314,9 @@ body.tv .viewer-qr-text{font-size:1.25rem}
 .answer-inp::-webkit-outer-spin-button,.answer-inp::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .answer-inp{-moz-appearance:textfield;appearance:textfield}
 .answer-btn{margin-top:16px;min-width:min(330px,86%);border-radius:999px}
+.est-hint{color:#ff8f8f;font-weight:800;letter-spacing:.5px;text-align:center}
+.shake{animation:shakeX .4s ease!important;border-color:#ff7086!important}
+@keyframes shakeX{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 /* Kahoot-QR-Banner (dauerhaft auf Anzeige-/Moderator-Geräten) */
 .qr-banner{display:flex;align-items:center;gap:14px;justify-content:center;background:linear-gradient(160deg,rgba(22,28,44,.95),rgba(10,14,24,.95));border:1px solid rgba(0,200,255,.45);border-radius:14px;padding:10px 16px;margin:4px auto 10px;max-width:920px;box-shadow:0 0 26px rgba(0,200,255,.18);width:100%}
 .qr-banner img{width:96px;height:96px;background:#fff;border-radius:10px;padding:5px;flex:none}

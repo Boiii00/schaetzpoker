@@ -168,6 +168,14 @@ describe('Schätzfeld-Berechtigung (canUserEstimate)', () => {
     a.estimate = undefined; s.phase = 'betting1';
     expect(canUserEstimate(s, 'a', 'player')).toBe(false);
   });
+  it('versehentliche Schätzung (z. B. 0) lässt sich in der Phase korrigieren', () => {
+    const { s } = setup();
+    expect(submitEstimate(s, 'a', 0)).toBe(true);
+    expect(submitEstimate(s, 'a', 18)).toBe(true);
+    expect(s.players[0].estimate).toBe(18);
+    s.phase = 'betting1';
+    expect(submitEstimate(s, 'a', 99)).toBe(false);
+  });
 });
 
 describe('All-in-Runout & Raise-Regeln', () => {

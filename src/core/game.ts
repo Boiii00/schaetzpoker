@@ -260,7 +260,7 @@ export function autoAction(s: GameState): boolean {
 export function submitEstimate(s: GameState, playerId: string, value: number): boolean {
   if (s.phase !== 'estimating') return false;
   const p = s.players.find(x => x.id === playerId);
-  if (!p || p.status !== 'active' || p.estimate !== undefined || !Number.isFinite(value)) return false;
+  if (!p || p.status !== 'active' || !Number.isFinite(value)) return false; // Korrektur solange Phase läuft erlaubt
   p.estimate = value;
   s.lastAction = { playerId, action: 'estimate', amount: 0 };
   return true;
