@@ -5,10 +5,11 @@ import {
   revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate, autoProgressStep, noOneCanAct, removePlayer,
 } from './core/game';
 import { QUESTIONS } from './core/questions';
+import { computeDrinkAssignments, drinkRulesSummary, drinkModeLabel } from './core/drinking';
 import { fmt, isInGame } from './core/poker';
 import { evaluate, pickReel, SLOT_STAKE, exactRtp } from './core/slot';
 import { sound } from './ui/sound';
-import type { ActionType, GameState, HostMode, Player, Question, Role } from './types';
+import type { ActionType, DrinkMode, GameState, HostMode, Player, Question, Role } from './types';
 import QRCode from 'qrcode';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -27,6 +28,7 @@ let game: GameState | null = null;          // Host: voller Zustand, Client: ent
 let isHost = false;
 let role: Role = 'player';
 let hostModeSel: HostMode = 'play';
+let drinkModeSel: DrinkMode = (['off', 'easy', 'medium', 'hard'].includes(localStorage.getItem('sp-drink-mode') ?? '') ? localStorage.getItem('sp-drink-mode') as DrinkMode : 'off');
 let myId = '';
 let roomCode = '';
 let joinInFlight = false; // verhindert Doppel-Beitritt (Auto-Join + Klick) mit zwei Peer-IDs
@@ -372,6 +374,17 @@ function estimatesGridHtml(): string {
     `<div class="estimate-card"><div class="en">${esc(p.avatar)} ${esc(p.name)}</div><div class="ev">${p.estimate !== undefined ? esc(fmt(p.estimate)) : '—'}</div></div>`).join('');
   return `<div style="width:100%"><div class="bar-title" style="justify-content:center;margin-bottom:8px">🔐 SCHÄTZUNGEN (nur Moderator)</div><div class="estimates-grid">${cards}</div></div>`;
 }
+/** Trinkspiel-Anweisungen nach der Runde (deterministisch aus dem Spielstand, für alle Clients gleich). */
+function drinkPanelHtml(s: GameState): string {
+  const assignments = computeDrinkAssignments(s);
+  if (!assignments.length) return '';
+  const rows = assignments.map(a => {
+    const p = s.players.find(x => x.id === a.playerId);
+    const amt = a.kind === 'distribute' ? `🎁 verteilt ×${a.amount}` : `🍺 trinkt ×${a.amount}`;
+    return `<div class="drink-row"><span class="drink-who">${esc(p?.avatar ?? '🍺')} ${esc(p?.name ?? '?')}</span><span class="drink-amt">${amt}</span><span class="drink-reason">${esc(a.reason)}</span></div>`;
+  }).join('');
+  return `<div class="drink-panel"><div class="drink-title">🍺 TRINKSPIEL · ${esc(drinkModeLabel(s.drinkMode ?? 'off'))}</div>${rows}<div class="drink-note">Nur für alle, die mitmachen wollen – Wasser zwischendurch nicht vergessen!</div></div>`;
+}
 function scoreboardHtml(s: GameState, final = false): string {
   const winMap = new Map(s.winners.map(w => [w.playerId, w.amount]));
   const inRound = (p: Player) => p.status === 'active' || p.status === 'allin';
@@ -550,14 +563,14 @@ function renderActionField(s: GameState) {
   } else if (s.phase === 'showdown') {
     const answerTxt = s.question ? fmt(s.question.answer) : '';
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;
-    box.innerHTML = `${scoreboardHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
+    box.innerHTML = `${scoreboardHtml(s)}${drinkPanelHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
   } else if (s.phase === 'roundEnd') {
     const wtxt = s.winners.map(w => `${esc(playerName(w.playerId))} +${esc(fmt(w.amount))}`).join(' · ');
     const gw = s.gameWinnerId ? s.players.find(p => p.id === s.gameWinnerId) : null;
-    box.innerHTML = `<div class="last-action">🏁 Runde beendet${wtxt ? `: ${wtxt}` : ''}</div>${scoreboardHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
+    box.innerHTML = `<div class="last-action">🏁 Runde beendet${wtxt ? `: ${wtxt}` : ''}</div>${scoreboardHtml(s)}${drinkPanelHtml(s)}${gw ? `<div class="note-banner" style="width:100%">🏆 ${esc(gw.avatar)} ${esc(gw.name)} gewinnt das Spiel!</div>` : ''}`;
   } else if (s.phase === 'gameOver') {
     const gw = s.players.find(p => p.id === s.gameWinnerId);
-    box.innerHTML = `<div class="last-action">🏆 Spiel vorbei – Sieger: <strong>${esc(gw?.avatar ?? '')} ${esc(gw?.name ?? '–')}</strong></div>${scoreboardHtml(s, true)}`;
+    box.innerHTML = `<div class="last-action">🏆 Spiel vorbei – Sieger: <strong>${esc(gw?.avatar ?? '')} ${esc(gw?.name ?? '–')}</strong></div>${scoreboardHtml(s, true)}${drinkPanelHtml(s)}`;
   } else {
     box.innerHTML = `<div class="last-action">Gleich geht’s los … der Host startet die Runde</div>${role === 'spectator' ? viewerQrHtml() : ''}`;
   }
@@ -886,7 +899,7 @@ async function createRoom(resumeState?: { code: string; hostMode: HostMode; stat
   if (resumeState) {
     game = resumeState.state; game.hostId = myId; game.paused = true; game.endsAt = null;
   } else {
-    game = createGame(myId, hostModeSel);
+    game = createGame(myId, hostModeSel, drinkModeSel);
     if (hostModeSel === 'play') {
       const me = makePlayer(myId, name, AVATARS[selAvatar], selAvatar);
       game.players.push(me);
@@ -989,6 +1002,18 @@ function bindEvents() {
   $$('#host-mode-seg .segbtn').forEach(b => b.addEventListener('click', () => {
     hostModeSel = (b as HTMLElement).dataset.hostmode as HostMode;
     $$('#host-mode-seg .segbtn').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-checked', String(on)); });
+  }));
+
+  // Trinkspiel-Schwierigkeit (wird beim Erstellen des Raums fest in den Spielstand übernommen)
+  const syncDrinkSeg = () => {
+    $$('#drink-mode-seg .segbtn').forEach(x => { const on = (x as HTMLElement).dataset.drinkmode === drinkModeSel; x.classList.toggle('active', on); x.setAttribute('aria-checked', String(on)); });
+    const hint = $('#drink-rules-hint'); if (hint) hint.textContent = drinkRulesSummary(drinkModeSel);
+  };
+  syncDrinkSeg();
+  $$('#drink-mode-seg .segbtn').forEach(b => b.addEventListener('click', () => {
+    drinkModeSel = ((b as HTMLElement).dataset.drinkmode as DrinkMode) || 'off';
+    localStorage.setItem('sp-drink-mode', drinkModeSel);
+    syncDrinkSeg();
   }));
 
   $('#btn-create').addEventListener('click', () => void createRoom().catch(e => lobbyErr('Raum konnte nicht erstellt werden: ' + (e instanceof Error ? e.message : 'unbekannter Fehler'))));

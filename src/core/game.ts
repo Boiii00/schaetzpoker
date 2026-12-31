@@ -1,17 +1,17 @@
-import type { GameState, HostMode, Phase, Player, Question, ActionType } from '../types';
+import type { GameState, HostMode, Phase, Player, Question, ActionType, DrinkMode } from '../types';
 import { blindsForRound, assignDealer, firstToAct, distributeShowdown, stillInRound, isInGame } from './poker';
 
 export function makePlayer(id: string, name: string, avatar: string, color: number, bot = false): Player {
   return { id, name, avatar, color, bot, chips: 10000, status: 'waiting', seat: 0, betRound: 0, betStreet: 0, acted: false, isDealer: false, isSB: false, isBB: false };
 }
 
-export function createGame(hostId: string, hostMode: HostMode): GameState {
+export function createGame(hostId: string, hostMode: HostMode, drinkMode: DrinkMode = 'off'): GameState {
   return {
     phase: 'lobby', round: 0, players: [], pot: 0, currentBet: 0, minRaise: 20,
     blindSB: 10, blindBB: 20, dealerIndex: -1, activeIndex: -1,
     question: null, hint1Revealed: false, hint2Revealed: false, answerRevealed: false, estimatesRevealed: false,
     endsAt: null, durationSec: 0, paused: false, lastAction: null,
-    winners: [], sidePots: [], usedQuestionIds: [], chipsAtRoundStart: {}, hostId, hostMode,
+    winners: [], sidePots: [], usedQuestionIds: [], chipsAtRoundStart: {}, hostId, hostMode, drinkMode,
     gameWinnerId: null, note: null,
   };
 }

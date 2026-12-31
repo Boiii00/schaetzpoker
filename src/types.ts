@@ -1,4 +1,5 @@
 export type HostMode = 'play' | 'moderate' | 'display';
+export type DrinkMode = 'off' | 'easy' | 'medium' | 'hard';
 export type Role = 'player' | 'spectator';
 export type Phase =
   | 'lobby' | 'estimating'
@@ -32,7 +33,7 @@ export interface GameState {
   winners: WinRecord[]; sidePots: SidePot[];
   usedQuestionIds: string[];
   chipsAtRoundStart: Record<string, number>;
-  hostId: string; hostMode: HostMode;
+  hostId: string; hostMode: HostMode; drinkMode: DrinkMode;
   gameWinnerId: string | null; note: string | null;
 }
 
