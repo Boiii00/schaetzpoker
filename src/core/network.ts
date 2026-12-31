@@ -12,13 +12,52 @@ export const prefixFor = (code: string) => 'schaetzpoker1-' + code.toUpperCase()
 export function clientPeerId(code: string, secret: string) {
   return prefixFor(code) + '-' + secret;
 }
+
+function randomSecret(): string {
+  return Array.from({ length: 10 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+}
+
 export function storedSecret(): string {
   let s = localStorage.getItem('sp-client-secret');
   if (!s) {
-    s = Array.from({ length: 10 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+    s = randomSecret();
     localStorage.setItem('sp-client-secret', s);
   }
   return s;
+}
+
+/**
+ * ICE-Server: STUN für Server-Reflexive Kandidaten plus TURN für Relay.
+ * Die PeerJS-Cloud-TURN-Server (eu-0/us-0.turn.peerjs.com) liefern seit
+ * einiger Zeit keine Relay-Kandidaten mehr (Allocs schlagen still fehl),
+ * deshalb sind zusätzliche Open-Relay-TURN-Server als Fallback eingetragen.
+ * Ohne funktionierendes TURN scheitert der Beitritt für Spieler hinter
+ * CGNAT/symmetrischem NAT (typisch: Handy im Mobilfunknetz), während
+ * Heim-WLAN-Spieler oft schon per STUN durchkommen.
+ */
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  {
+    urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+    username: 'peerjs',
+    credential: 'peerjsp',
+  },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+];
+const PEER_OPTS = { config: { iceServers: ICE_SERVERS } };
+
+/** Aussagekräftiger Fehler aus einem PeerJS-Fehler bauen. */
+function peerError(e: Error, context: string): Error {
+  const type = (e as { type?: string }).type ?? '';
+  console.error(`[Netzwerk] ${context} PeerJS-Fehler type=${type || '?'}: ${e.message}`);
+  if (type === 'peer-unavailable') return new Error('Raum nicht gefunden oder Host ist offline. Bitte Code prüfen.');
+  if (type === 'unavailable-id') return new Error('Peer-ID bereits vergeben (z. B. zweiter Tab im selben Browser).');
+  if (type === 'network' || type === 'disconnected' || type === 'server-error') {
+    return new Error('Verbindungs-Server nicht erreichbar (Internet/Blockade?). Bitte später erneut versuchen.');
+  }
+  return e;
 }
 
 export class Net {
@@ -31,11 +70,11 @@ export class Net {
   myId = '';
 
   async host(code: string): Promise<string> {
-    this.peer = new Peer(prefixFor(code));
+    this.peer = new Peer(prefixFor(code), PEER_OPTS);
     return new Promise((res, rej) => {
-      const t = setTimeout(() => rej(new Error('PeerJS: Zeitüberschreitung beim Erstellen des Raums (Internet nötig?)')), 15000);
+      const t = setTimeout(() => rej(new Error('PeerJS: Zeitüberschreitung beim Erstellen des Raums (Internet nötig?)')), 20000);
       this.peer!.on('open', id => { clearTimeout(t); this.myId = id; res(id); });
-      this.peer!.on('error', (e: Error) => { clearTimeout(t); rej(e); });
+      this.peer!.on('error', (e: Error) => { clearTimeout(t); rej(peerError(e, 'Host')); });
       this.peer!.on('connection', (c: DataConnection) => {
         c.on('open', () => { this.conns.set(c.peer, c); this.onConn?.(c.peer); });
         c.on('data', (d: unknown) => this.onData?.(d, c.peer));
@@ -46,19 +85,43 @@ export class Net {
   }
 
   async join(code: string): Promise<string> {
-    this.peer = new Peer(clientPeerId(code, storedSecret()));
+    return this.joinAttempt(code, true);
+  }
+
+  private async joinAttempt(code: string, retryOnIdCollision: boolean): Promise<string> {
+    this.peer = new Peer(clientPeerId(code, storedSecret()), PEER_OPTS);
     return new Promise((res, rej) => {
-      const t = setTimeout(() => rej(new Error('Raum nicht gefunden oder Host ist offline. Bitte Code prüfen.')), 15000);
+      let settled = false;
+      const fail = (e: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(t);
+        // ID-Kollision (z. B. Beitritt in zweitem Tab desselben Browsers):
+        // mit frischem Secret einmal neu versuchen.
+        if (retryOnIdCollision && (e as { type?: string }).type === 'unavailable-id') {
+          localStorage.setItem('sp-client-secret', randomSecret());
+          try { this.peer?.destroy(); } catch { /* noop */ }
+          void this.joinAttempt(code, false).then(res, rej);
+          return;
+        }
+        rej(peerError(e, 'Join'));
+      };
+      // Großzügig bemessen: ICE-Gathering inkl. TURN-Allokation kann
+      // je nach Netzwerk/Relay 10-30 s brauchen, bevor der DataChannel offen ist.
+      const t = setTimeout(() => fail(new Error('Zeitüberschreitung beim Verbinden zum Host (45s). Host online? Hinter einer strengen NAT/Firewall (z. B. Mobilfunk) kann die Verbindung am TURN-Relay scheitern.')), 45000);
       this.peer!.on('open', (id: string) => {
         this.myId = id;
-        const c = this.peer!.connect(prefixFor(code), { reliable: true });
+        const c = this.peer!.connect(prefixFor(code));
         this.hostConn = c;
-        c.on('open', () => { clearTimeout(t); res(id); });
+        c.on('open', () => { if (!settled) { settled = true; clearTimeout(t); res(id); } });
         c.on('data', (d: unknown) => this.onData?.(d, prefixFor(code)));
-        c.on('error', (e: Error) => { clearTimeout(t); rej(e); });
-        c.on('close', () => this.onClose?.(prefixFor(code)));
+        c.on('error', (e: Error) => fail(e));
+        c.on('close', () => {
+          this.onClose?.(prefixFor(code));
+          if (!settled) fail(new Error('Verbindung zum Host wurde geschlossen, bevor sie aufgebaut war.'));
+        });
       });
-      this.peer!.on('error', (e: Error) => { clearTimeout(t); rej(e); });
+      this.peer!.on('error', (e: Error) => fail(e));
     });
   }
 
