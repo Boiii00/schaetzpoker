@@ -28,23 +28,27 @@ export function storedSecret(): string {
 
 /**
  * ICE-Server: STUN für Server-Reflexive Kandidaten plus TURN für Relay.
- * Die PeerJS-Cloud-TURN-Server (eu-0/us-0.turn.peerjs.com) liefern seit
- * einiger Zeit keine Relay-Kandidaten mehr (Allocs schlagen still fehl),
- * deshalb sind zusätzliche Open-Relay-TURN-Server als Fallback eingetragen.
+ * Die PeerJS-Cloud-TURN-Server (eu-0/us-0.turn.peerjs.com) sind per DNS
+ * nicht mehr erreichbar (NXDOMAIN), und openrelay.metered.ca löst auf eine
+ * Blackhole-IP auf – beide liefern keine Relay-Kandidaten mehr. Deshalb:
+ * Metered Open Relay (kostenloser Account, 20 GB/Monat) über
+ * global.relay.metered.ca mit den im Dashboard erzeugten Credentials.
  * Ohne funktionierendes TURN scheitert der Beitritt für Spieler hinter
  * CGNAT/symmetrischem NAT (typisch: Handy im Mobilfunknetz), während
  * Heim-WLAN-Spieler oft schon per STUN durchkommen.
+ * HINWEIS: Die Credentials stehen clientseitig im Code (bei öffentlichem
+ * Repo für jeden einsehbar). Bei Missbrauch im Metered-Dashboard neu
+ * ausstellen und hier ersetzen.
  */
+const METERED_USERNAME = 'd85854cfb89017f89d4a37cb';
+const METERED_CREDENTIAL = 'wI+/mhleAZvQ1sYw';
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-  {
-    urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
-    username: 'peerjs',
-    credential: 'peerjsp',
-  },
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  { urls: 'turn:global.relay.metered.ca:80', username: METERED_USERNAME, credential: METERED_CREDENTIAL },
+  { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: METERED_USERNAME, credential: METERED_CREDENTIAL },
+  { urls: 'turn:global.relay.metered.ca:443', username: METERED_USERNAME, credential: METERED_CREDENTIAL },
+  { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: METERED_USERNAME, credential: METERED_CREDENTIAL },
 ];
 const PEER_OPTS = { config: { iceServers: ICE_SERVERS } };
 

@@ -29,6 +29,7 @@ let role: Role = 'player';
 let hostModeSel: HostMode = 'play';
 let myId = '';
 let roomCode = '';
+let joinInFlight = false; // verhindert Doppel-Beitritt (Auto-Join + Klick) mit zwei Peer-IDs
 let selAvatar = parseInt(localStorage.getItem('sp-avatar') ?? '0', 10) || 0;
 let spectators = new Set<string>();
 let prevRevealed = { h1: false, h2: false, sol: false };
@@ -906,6 +907,9 @@ async function joinRoom(codeRaw: string, asSpectator: boolean) {
   const code = codeRaw.trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) { lobbyErr('Bitte einen gültigen 6-stelligen Code eingeben.'); return; }
   const name = ($('#inp-name') as HTMLInputElement).value.trim() || (asSpectator ? 'Zuschauer' : 'Spieler');
+  if (joinInFlight) return;
+  joinInFlight = true;
+  try { net?.destroy(); } catch { /* noop */ }
   net = new Net();
   net.onData = d => onClientData(d);
   net.onClose = () => { if (game && !document.hidden) { /* bleibt in der Ansicht, Sync folgt nach Reconnect */ } };
@@ -913,6 +917,7 @@ async function joinRoom(codeRaw: string, asSpectator: boolean) {
   try {
     await net.join(code);
   } catch (e) {
+    joinInFlight = false;
     show('screen-lobby');
     lobbyErr(e instanceof Error ? e.message : 'Verbindung fehlgeschlagen.');
     return;
@@ -922,7 +927,7 @@ async function joinRoom(codeRaw: string, asSpectator: boolean) {
   localStorage.setItem('sp-last-room', JSON.stringify({ code, spectator: asSpectator }));
   localStorage.setItem('sp-name', name);
   net.sendHost({ type: 'join', role, player: { id: myId, name, avatar: AVATARS[selAvatar], color: selAvatar } });
-  setTimeout(() => { if (!game) { show('screen-lobby'); lobbyErr('Keine Antwort vom Host. Läuft das Spiel noch?'); } }, 6000);
+  setTimeout(() => { if (!game) { joinInFlight = false; show('screen-lobby'); lobbyErr('Keine Antwort vom Host. Läuft das Spiel noch?'); } }, 15000);
 }
 function startFromLobby() {
   if (!game || !isHost) return;
