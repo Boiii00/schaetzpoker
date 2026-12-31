@@ -85,7 +85,7 @@ export function distributeShowdown(players: Player[], answer: number): { payouts
   for (const pot of pots) {
     const eligible = pot.eligible
       .map(id => byId.get(id)!)
-      .filter(p => p && p.estimate !== undefined);
+      .filter(p => p && p.estimate != null);
     const pool = eligible.length ? eligible : pot.eligible.map(id => byId.get(id)!).filter(Boolean);
     if (!pool.length) {
       // Niemand mehr berechtigt (alle in diesem Schnitt gefaltet): Einsatzanteil zurückerstatten statt Chips verschwinden zu lassen

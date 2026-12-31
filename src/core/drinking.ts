@@ -87,7 +87,7 @@ export function computeDrinkAssignments(s: GameState): DrinkAssignment[] {
   }
 
   // Am weitesten daneben: nur eine Person (Gleichstand: erste nach Sitzreihenfolge)
-  const withDiff = s.players.filter(p => p.diff !== undefined);
+  const withDiff = s.players.filter(p => p.diff != null);
   if (withDiff.length && r.worstGuess > 0) {
     const max = Math.max(...withDiff.map(p => p.diff!));
     const worst = withDiff.filter(p => p.diff === max).sort((a, b) => a.seat - b.seat)[0];
@@ -101,7 +101,7 @@ export function computeDrinkAssignments(s: GameState): DrinkAssignment[] {
   let noEstimateCount = 0;
   for (const p of [...s.players].sort((a, b) => a.seat - b.seat)) {
     if (p.status !== 'folded') continue;
-    if (p.estimate === undefined) {
+    if (p.estimate == null) {
       if (r.noEstimate > 0 && noEstimateCount < 2) { add(p.id, 'drink', r.noEstimate, 'Keine Schätzung abgegeben'); noEstimateCount++; }
     } else if (r.folded > 0 && foldedCount < 2) {
       add(p.id, 'drink', r.folded, 'Gefoldet'); foldedCount++;

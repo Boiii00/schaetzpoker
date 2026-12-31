@@ -9,6 +9,7 @@ import { computeDrinkAssignments, drinkRulesSummary, drinkModeLabel } from './co
 import { fmt, isInGame } from './core/poker';
 import { evaluate, pickReel, SLOT_STAKE, exactRtp } from './core/slot';
 import { sound } from './ui/sound';
+import { githubIssueUrl, loadTickets, makeTicketId, saveTicket, submitToWebhook, ticketToText, type SupportCategory, type SupportTicket } from './ui/support';
 import type { ActionType, DrinkMode, GameState, HostMode, Player, Question, Role } from './types';
 import QRCode from 'qrcode';
 
@@ -36,6 +37,8 @@ let selAvatar = parseInt(localStorage.getItem('sp-avatar') ?? '0', 10) || 0;
 let spectators = new Set<string>();
 let kickedIds = new Set<string>(); // vom Host entfernte Peer-IDs: kein Re-Join in dieser Raumsitzung
 let prevRevealed = { h1: false, h2: false, sol: false };
+const barCache: Record<string, string> = {}; // Balken nur neu aufbauen, wenn sich Inhalt ändert (gegen Flackern)
+let playersHtmlCache = ''; // Spieler-Karten nur neu aufbauen, wenn sich etwas ändert
 let prevQuestionKey = '';
 let editingEstimate = false;
 let prevPhase = '';
@@ -288,11 +291,21 @@ function onHostData(data: unknown, peerId: string) {
 }
 function onClientData(data: unknown) {
   const msg = data as { type?: string; state?: GameState; youId?: string; role?: Role; hostMode?: HostMode; message?: string };
+  // PeerJS-Binarypack macht aus undefined ein null: Schätzung/Differenz zurück auf undefined normalisieren,
+  // sonst gilt eine noch nicht abgegebene Schätzung fälschlich als "0 abgegeben".
+  const normalizeState = (st: GameState) => {
+    for (const p of st.players) {
+      if ((p.estimate as unknown) === null) p.estimate = undefined;
+      if ((p.diff as unknown) === null) p.diff = undefined;
+    }
+  };
   if (msg.type === 'welcome' && msg.state) {
+    normalizeState(msg.state);
     game = msg.state; myId = msg.youId ?? myId; role = msg.role ?? 'player';
     document.body.classList.toggle('tv', role === 'spectator');
     show('screen-game'); renderAll();
   } else if (msg.type === 'sync' && msg.state) {
+    normalizeState(msg.state);
     game = msg.state; renderAll();
   } else if (msg.type === 'error') {
     lobbyErr(msg.message ?? 'Fehler'); show('screen-lobby');
@@ -325,8 +338,8 @@ function avStyle(p: Player) { return `background:${AVCOLORS[p.color % AVCOLORS.l
 function playerCard(p: Player, activeIdx: number): string {
   const isTurn = p.id === game?.players[activeIdx]?.id && p.status === 'active';
   const stCls = p.status === 'folded' ? 'folded' : p.status === 'out' ? 'out' : '';
-  const est = p.estimate !== undefined
-    ? `<div class="estbadge">${esc(fmt(p.estimate))}${p.diff !== undefined ? ` <span class="delta">Δ ${esc(fmt(p.diff))}</span>` : ''}</div>`
+  const est = p.estimate != null
+    ? `<div class="estbadge">${esc(fmt(p.estimate))}${p.diff != null ? ` <span class="delta">Δ ${esc(fmt(p.diff))}</span>` : ''}</div>`
     : `<div class="estbadge">🔒</div>`;
   const statusTxt = p.status === 'allin' ? '<span class="status-pill allinst">All-in</span>'
     : p.status === 'folded' ? '<span class="status-pill foldst">Gefaltet</span>'
@@ -349,6 +362,9 @@ function renderPlayersInto(s: GameState) {
   const left = alive.slice(0, half).map(p => playerCard(p, s.activeIndex)).join('');
   const right = alive.slice(half).map(p => playerCard(p, s.activeIndex)).join('');
   const all = alive.map(p => playerCard(p, s.activeIndex)).join('');
+  const combined = `${left}\n${right}\n${all}`;
+  if (combined === playersHtmlCache) return; // nichts geändert -> DOM in Ruhe lassen (kein Flackern, Scroll bleibt)
+  playersHtmlCache = combined;
   $('#col-left').innerHTML = left;
   $('#col-right').innerHTML = right;
   $('#players-strip').innerHTML = all;
@@ -371,7 +387,7 @@ function lastActionHtml(s: GameState): string {
 function estimatesGridHtml(): string {
   if (!game || !isHost || game.hostMode !== 'moderate') return '';
   const cards = game.players.filter(p => p.status !== 'out').map(p =>
-    `<div class="estimate-card"><div class="en">${esc(p.avatar)} ${esc(p.name)}</div><div class="ev">${p.estimate !== undefined ? esc(fmt(p.estimate)) : '—'}</div></div>`).join('');
+    `<div class="estimate-card"><div class="en">${esc(p.avatar)} ${esc(p.name)}</div><div class="ev">${p.estimate != null ? esc(fmt(p.estimate)) : '—'}</div></div>`).join('');
   return `<div style="width:100%"><div class="bar-title" style="justify-content:center;margin-bottom:8px">🔐 SCHÄTZUNGEN (nur Moderator)</div><div class="estimates-grid">${cards}</div></div>`;
 }
 /** Trinkspiel-Anweisungen nach der Runde (deterministisch aus dem Spielstand, für alle Clients gleich). */
@@ -395,7 +411,7 @@ function scoreboardHtml(s: GameState, final = false): string {
   });
   const rankOf = (p: Player): string => {
     if (final) return `${1 + s.players.filter(x => x.chips > p.chips).length}.`;
-    if (inRound(p) && p.diff !== undefined) return `${1 + s.players.filter(x => inRound(x) && x.diff !== undefined && x.diff < p.diff!).length}.`;
+    if (inRound(p) && p.diff != null) return `${1 + s.players.filter(x => inRound(x) && x.diff != null && x.diff < p.diff!).length}.`;
     return '—';
   };
   const answerTxt = s.question ? fmt(s.question.answer) : '–';
@@ -414,8 +430,8 @@ function scoreboardHtml(s: GameState, final = false): string {
     return `<div class="sb-row ${cls}">
       <span class="sb-pos">${esc(rankOf(p))}</span>
       <span class="sb-name"><span class="mini-av" style="${avStyle(p)}">${esc(p.avatar)}</span><strong>${esc(p.name)}</strong></span>
-      <span class="sb-est">${p.estimate !== undefined ? esc(fmt(p.estimate)) : '—'}</span>
-      <span class="sb-diff">${p.diff !== undefined ? 'Δ ' + esc(fmt(p.diff)) : '—'}</span>
+      <span class="sb-est">${p.estimate != null ? esc(fmt(p.estimate)) : '—'}</span>
+      <span class="sb-diff">${p.diff != null ? 'Δ ' + esc(fmt(p.diff)) : '—'}</span>
       <span>${result}</span>
       <span class="sb-chips">${esc(fmt(before))} → <strong>${esc(fmt(p.chips))}</strong> <span class="${delta >= 0 ? 'sb-pos-delta' : 'sb-neg-delta'}">(${delta >= 0 ? '+' : ''}${esc(fmt(delta))})</span></span>
     </div>`;
@@ -430,6 +446,13 @@ function renderAll() {
   const slider = $('#raise-slider') as HTMLInputElement | null;
   const keptEst = estInput?.value ?? '';
   const keptRaise = slider?.value ?? '';
+  // Eingabe-Fokus über den Neuaufbau retten: Welches Feld war fokussiert, mit welchem Wert + Auswahl?
+  // (Sonst verliert man am Handy bei jeder Aktion eines Mitspielers die getippte Schätzung + Fokus.)
+  const ae = document.activeElement as HTMLInputElement | null;
+  const focusInfo = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')
+    ? { id: ae.id || null, isEst: ae.classList.contains('est-input-val'), value: ae.value, selStart: ae.selectionStart, selEnd: ae.selectionEnd }
+    : null;
+  const stripScroll = $('#players-strip')?.scrollLeft ?? 0;
 
   // Infoleiste
   $('#info-round').textContent = s.phase === 'lobby' ? '—' : String(s.round);
@@ -470,9 +493,10 @@ function renderAll() {
 
   // Balken + Flip-Animation
   const newRev = { h1: s.hint1Revealed, h2: s.hint2Revealed, sol: s.answerRevealed };
-  $('#bar1').outerHTML = barEl('hint1', 'Hinweis 1', s.hint1Revealed, s.question?.hint1 ?? '');
-  $('#bar2').outerHTML = barEl('hint2', 'Hinweis 2', s.hint2Revealed, s.question?.hint2 ?? '');
-  $('#bar3').outerHTML = barEl('sol', 'Richtige Antwort', s.answerRevealed, s.answerRevealed && s.question ? fmt(s.question.answer) : '', true);
+  const renderBar = (sel: string, html: string) => { if (barCache[sel] !== html) { barCache[sel] = html; $(sel).outerHTML = html; } };
+  renderBar('#bar1', barEl('hint1', 'Hinweis 1', s.hint1Revealed, s.question?.hint1 ?? ''));
+  renderBar('#bar2', barEl('hint2', 'Hinweis 2', s.hint2Revealed, s.question?.hint2 ?? ''));
+  renderBar('#bar3', barEl('sol', 'Richtige Antwort', s.answerRevealed, s.answerRevealed && s.question ? fmt(s.question.answer) : '', true));
   const flipMap: Array<[string, boolean, boolean]> = [['hint1', prevRevealed.h1, newRev.h1], ['hint2', prevRevealed.h2, newRev.h2], ['sol', prevRevealed.sol, newRev.sol]];
   for (const [k, was, isNow] of flipMap) {
     if (isNow && !was) { const el = $(`[data-bar="${k}"]`); el.classList.add('flip'); sound.reveal(); }
@@ -485,9 +509,25 @@ function renderAll() {
   renderControls(s);
   renderHostBar(s);
 
-  // Werte erhalten
-  const ni = $('#est-input') as HTMLInputElement | null; if (ni && keptEst) ni.value = keptEst;
-  const ns = $('#raise-slider') as HTMLInputElement | null; if (ns && keptRaise) ns.value = keptRaise;
+  // Werte erhalten (auch leere Eingaben: geleertes Feld nicht mit Prefill wieder füllen)
+  const ni = $('#est-input') as HTMLInputElement | null; if (ni && estInput) ni.value = keptEst;
+  const ns = $('#raise-slider') as HTMLInputElement | null; if (ns && slider) ns.value = keptRaise;
+
+  // Fokus zurück ins (neu aufgebaute) Eingabefeld setzen, inkl. Wert + Textauswahl.
+  // Schätzfelder (Mitte + Handy-Leiste unten) bleiben synchron.
+  if (focusInfo) {
+    let target: HTMLInputElement | null = focusInfo.id ? document.getElementById(focusInfo.id) as HTMLInputElement | null : null;
+    if (!target && focusInfo.isEst) target = document.querySelector('.est-input-val') as HTMLInputElement | null;
+    if (target) {
+      target.value = focusInfo.value;
+      if (focusInfo.isEst) $$('.est-input-val').forEach(el => { if (el !== target) (el as HTMLInputElement).value = focusInfo.value; });
+      try {
+        target.focus({ preventScroll: true });
+        if (focusInfo.selStart != null) target.setSelectionRange(focusInfo.selStart, focusInfo.selEnd);
+      } catch { /* Auswahl nicht unterstützt (type=number: nur Start/Ende evtl. nicht setzbar) */ }
+    }
+  }
+  const strip2 = $('#players-strip'); if (strip2 && stripScroll) strip2.scrollLeft = stripScroll;
 
   // FX: letzte Aktion / Konfetti
   const sig = s.lastAction ? `${s.round}|${s.phase}|${s.lastAction.playerId}|${s.lastAction.action}|${s.lastAction.amount}|${s.pot}` : '';
@@ -529,9 +569,9 @@ function renderActionField(s: GameState) {
       head = `<div class="last-action">📺 Du siehst nur zu – die Spieler schätzen auf ihrem Handy.</div>${viewerQrHtml()}`;
     } else if (canEstimate) {
       head = `<div class="last-action">✍️ Geheime Schätzung abgeben – erst nach dem Bestätigen gesperrt!</div><div id="est-hint" class="est-hint hidden">⚠️ Bitte zuerst eine Zahl eingeben!</div>`;
-      const prefill = editingEstimate && me?.estimate !== undefined ? String(me.estimate) : '';
+      const prefill = editingEstimate && me?.estimate != null ? String(me.estimate) : '';
       estHtml = `<div class="answer-field"><span class="corner tl">♠</span><span class="corner br">♥</span><div class="answer-label">Deine Schätzung</div><input id="est-input" class="answer-inp est-input-val" type="number" step="any" inputmode="decimal" placeholder="Zahl eingeben" aria-label="Schätzung" value="${esc(prefill)}"/><br><button class="btn primary answer-btn" data-act="estimate">Bestätigen 🔒</button></div>`;
-    } else if (me?.estimate !== undefined) {
+    } else if (me?.estimate != null) {
       head = `<div class="last-action">✓ Deine Schätzung: <span class="pill">${esc(fmt(me.estimate))}</span> &nbsp;<button class="btn small ghost" data-act="edit-estimate">✏️ Ändern</button></div><div class="hint-small text-center">Tippfehler? Bis die Zeit abläuft, kannst du korrigieren.</div>`;
     } else if (me && me.status === 'waiting') {
       head = `<div class="last-action">⏳ Du bist zu dieser Runde dazugestoßen – deine erste Schätzung gibst du in der nächsten Runde ab.</div>`;
@@ -606,7 +646,7 @@ function renderControls(s: GameState) {
   // Schätzfeld zusätzlich in der festen Handy-Leiste (immer sichtbar, synchron zum Feld in der Mitte)
   if (s.phase === 'estimating' && me && me.status === 'active' && (canUserEstimate(s, myId, role) || editingEstimate)) {
     box.classList.remove('hidden');
-    const prefill = editingEstimate && me.estimate !== undefined ? String(me.estimate) : '';
+    const prefill = editingEstimate && me.estimate != null ? String(me.estimate) : '';
     box.innerHTML = `<div class="estbox"><input class="inp est-input-val" type="number" step="any" inputmode="decimal" placeholder="Deine Schätzung" aria-label="Schätzung (unten)" value="${esc(prefill)}"/><button class="btn primary" data-act="estimate">Bestätigen 🔒</button></div>`;
     return;
   }
@@ -986,6 +1026,49 @@ function renderEditor() {
   if (locked) $('#ed-error').textContent = '🔒 Editor ist während eines laufenden Spiels gesperrt.';
 }
 
+/* ---------- Support-Tickets ---------- */
+let pendingTicket: SupportTicket | null = null;
+function buildSupportTicket(): SupportTicket {
+  const name = ($('#sup-name') as HTMLInputElement).value.trim();
+  const category = ($('#sup-category') as HTMLSelectElement).value as SupportCategory;
+  const message = ($('#sup-message') as HTMLTextAreaElement).value.trim();
+  const withContext = ($('#sup-context') as HTMLInputElement).checked;
+  const s = viewState();
+  const context: Record<string, string> = withContext ? {
+    'Raum-Code': roomCode || '-',
+    'Rolle': isHost ? `Host (${game?.hostMode ?? hostModeSel})` : role,
+    'Phase': s?.phase ?? 'lobby',
+    'Runde': s ? String(s.round) : '-',
+    'Spieler': s ? String(s.players.filter(p => p.status !== 'out').length) : '-',
+    'Trinkspiel': s?.drinkMode ?? drinkModeSel,
+    'Browser': navigator.userAgent.slice(0, 120),
+    'Fenster': `${window.innerWidth}x${window.innerHeight}`,
+    'Seite': location.origin + location.pathname,
+  } : {};
+  return { id: makeTicketId(), ts: new Date().toISOString(), name, category, message, context };
+}
+function renderSupportHistory() {
+  const wrap = $('#sup-history'); if (!wrap) return;
+  const tickets = loadTickets();
+  if (!tickets.length) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="flabel">🧾 Deine bisherigen Meldungen (nur auf diesem Gerät)</div>` + tickets.map((t, i) =>
+    `<div class="sup-history-item"><span><strong>${esc(t.id)}</strong> · ${esc(t.category)} · ${esc(t.ts.slice(0, 16).replace('T', ' '))}<br><small>${esc(t.message.slice(0, 90))}</small></span><button type="button" class="btn small ghost" data-sup-copy="${i}">Kopieren</button></div>`).join('');
+  wrap.querySelectorAll('[data-sup-copy]').forEach(b => b.addEventListener('click', async () => {
+    const t = loadTickets()[Number((b as HTMLElement).dataset.supCopy ?? 0)];
+    if (!t) return;
+    try { await navigator.clipboard.writeText(ticketToText(t)); (b as HTMLElement).textContent = '✓ Kopiert'; } catch { (b as HTMLElement).textContent = 'Fehler'; }
+  }));
+}
+function openSupport() {
+  pendingTicket = null;
+  const nameInp = $('#sup-name') as HTMLInputElement;
+  if (!nameInp.value.trim()) nameInp.value = ($('#inp-name') as HTMLInputElement | null)?.value ?? localStorage.getItem('sp-name') ?? '';
+  const st = $('#sup-status'); if (st) st.textContent = '';
+  renderSupportHistory();
+  const dlg = $('#support-dialog') as HTMLDialogElement;
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
 /* ---------- Events ---------- */
 function bindEvents() {
   // Avatar-Picker
@@ -1015,6 +1098,31 @@ function bindEvents() {
     localStorage.setItem('sp-drink-mode', drinkModeSel);
     syncDrinkSeg();
   }));
+
+  // Support-Tickets (Lobby-Button + Button in der Spielleiste)
+  $('#btn-support')?.addEventListener('click', openSupport);
+  $('#btn-support-game')?.addEventListener('click', openSupport);
+  $('#sup-cancel')?.addEventListener('click', () => ($('#support-dialog') as HTMLDialogElement).close());
+  $('#sup-github')?.addEventListener('click', () => {
+    pendingTicket ??= buildSupportTicket();
+    saveTicket(pendingTicket);
+    renderSupportHistory();
+    window.open(githubIssueUrl(pendingTicket), '_blank', 'noopener');
+  });
+  $('#support-form')?.addEventListener('submit', async (e: Event) => {
+    e.preventDefault();
+    const msg = ($('#sup-message') as HTMLTextAreaElement).value.trim();
+    const st = $('#sup-status');
+    if (!msg) { if (st) st.textContent = 'Bitte kurz beschreiben, was passiert ist.'; return; }
+    pendingTicket = buildSupportTicket();
+    const sent = await submitToWebhook(pendingTicket);
+    saveTicket(pendingTicket);
+    renderSupportHistory();
+    if (st) st.textContent = sent
+      ? `✓ Ticket ${pendingTicket.id} gesendet – danke für die Meldung!`
+      : `✓ Ticket ${pendingTicket.id} auf diesem Gerät gespeichert. Bitte noch „In GitHub öffnen“ klicken (oder unten kopieren und schicken), damit der Entwickler es bekommt.`;
+    if (sent) window.setTimeout(() => { try { ($('#support-dialog') as HTMLDialogElement).close(); } catch { /* offen egal */ } }, 1200);
+  });
 
   $('#btn-create').addEventListener('click', () => void createRoom().catch(e => lobbyErr('Raum konnte nicht erstellt werden: ' + (e instanceof Error ? e.message : 'unbekannter Fehler'))));
   $('#btn-join').addEventListener('click', () => void joinRoom(($('#inp-code') as HTMLInputElement).value, false));
@@ -1214,7 +1322,7 @@ function init() {
     if (isHost && game && !game.paused && game.phase === 'estimating' && game.question) {
       let changed = false;
       for (const p of game.players) {
-        if (p.bot && p.status === 'active' && p.estimate === undefined) {
+        if (p.bot && p.status === 'active' && p.estimate == null) {
           if (submitEstimate(game, p.id, botEstimate(game.question.answer))) changed = true;
         }
       }

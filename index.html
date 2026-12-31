@@ -59,6 +59,7 @@
         <div class="row gap">
           <button id="btn-editor-open" class="btn small ghost">✎ Fragen-Editor</button>
           <button id="btn-resume-host" class="btn small ghost hidden">↻ Raum fortsetzen (Host)</button>
+          <button id="btn-support" class="btn small ghost">🐞 Bug melden</button>
         </div>
       </div>
 
@@ -167,6 +168,7 @@
           <div class="top-actions">
             <button id="btn-sound" class="iconbtn" title="Ton an/aus">🔊</button>
             <button id="btn-fullscreen" class="iconbtn" title="Vollbild (TV)">⛶</button>
+            <button id="btn-support-game" class="iconbtn" title="Bug melden / Support">🐞</button>
             <button id="btn-leave" class="iconbtn" title="Verlassen">⏏</button>
           </div>
         </div>
@@ -208,6 +210,31 @@
   <div id="confetti" class="confetti hidden" aria-hidden="true"></div>
   <div id="fly-layer" aria-hidden="true"></div>
 </div>
+<dialog id="support-dialog" class="support-dialog">
+  <form id="support-form">
+    <h3>🐞 Bug melden / Support</h3>
+    <label class="flabel" for="sup-name">Dein Name</label>
+    <input id="sup-name" class="inp" type="text" maxlength="24" placeholder="z. B. Anna" />
+    <label class="flabel" for="sup-category">Art der Meldung</label>
+    <select id="sup-category" class="inp">
+      <option value="Bug">🐞 Bug / Fehler</option>
+      <option value="Verbesserung">💡 Verbesserung</option>
+      <option value="Frage">❓ Frage</option>
+      <option value="Sonstiges">✉️ Sonstiges</option>
+    </select>
+    <label class="flabel" for="sup-message">Was ist passiert?</label>
+    <textarea id="sup-message" class="inp" rows="5" required maxlength="4000" placeholder="Kurz beschreiben, was nicht funktioniert hat. Gerne mit Schritten: 1. … 2. …"></textarea>
+    <label class="check"><input type="checkbox" id="sup-context" checked /> Raum-/Geräte-Infos mitschicken (Code, Phase, Runde, Browser)</label>
+    <p id="sup-status" class="hint-small" role="status"></p>
+    <div class="row gap wrap">
+      <button type="submit" class="btn primary" id="sup-submit">🎫 Ticket senden</button>
+      <button type="button" class="btn" id="sup-github">In GitHub öffnen</button>
+      <button type="button" class="btn ghost" id="sup-cancel">Abbrechen</button>
+    </div>
+    <p class="hint-small">„Ticket senden“ schickt die Meldung an den Entwickler (sobald ein Versandweg eingerichtet ist). Alternativ „In GitHub öffnen“ nutzen oder das Ticket unten kopieren und dem Entwickler schicken.</p>
+    <div id="sup-history"></div>
+  </form>
+</dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

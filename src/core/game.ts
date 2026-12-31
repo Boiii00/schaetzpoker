@@ -57,12 +57,12 @@ export function startRound(s: GameState, pool: Question[]): boolean {
 
 export function allEstimatesIn(s: GameState): boolean {
   const inRound = s.players.filter(p => p.status === 'active');
-  return inRound.length > 0 && inRound.every(p => p.estimate !== undefined);
+  return inRound.length > 0 && inRound.every(p => p.estimate != null);
 }
 
 /** Schätzphase beenden: Ohne Schätzung ist man raus. Dann Blinds posten, Setzrunde 1. */
 export function finishEstimating(s: GameState): void {
-  for (const p of s.players) if (p.status === 'active' && p.estimate === undefined) p.status = 'folded';
+  for (const p of s.players) if (p.status === 'active' && p.estimate == null) p.status = 'folded';
   const remaining = s.players.filter(p => p.status === 'active');
   if (remaining.length < 2) {
     s.phase = 'roundEnd'; s.note = remaining.length === 1 ? `${remaining[0].name} war der Einzige mit Schätzung – Runde vorbei.` : 'Niemand hat geschätzt – Runde vorbei.';
@@ -118,7 +118,7 @@ export function revealHint2(s: GameState) { if (s.phase !== 'hint2') return; s.h
 export function revealAnswer(s: GameState) {
   if (s.phase !== 'reveal' || !s.question) return;
   s.answerRevealed = true;
-  for (const p of s.players) if (p.estimate !== undefined) p.diff = Math.abs(p.estimate - s.question.answer);
+  for (const p of s.players) if (p.estimate != null) p.diff = Math.abs(p.estimate - s.question.answer);
   // Keine Setzrunde 4 mehr: Nach der Lösung steht das Ergebnis fest -> direkt Showdown
   startShowdown(s);
 }
@@ -309,7 +309,7 @@ export function abortRound(s: GameState) {
 export function canUserEstimate(s: GameState, playerId: string, role: 'player' | 'spectator'): boolean {
   if (role === 'spectator' || s.phase !== 'estimating') return false;
   const p = s.players.find(x => x.id === playerId);
-  return !!p && p.status === 'active' && p.estimate === undefined;
+  return !!p && p.status === 'active' && p.estimate == null;
 }
 
 /** Sanitize: Geheimnisse nie vorzeitig an andere Geräte senden. */
