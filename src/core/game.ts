@@ -1,4 +1,4 @@
-import type { GameState, HostMode, Player, Question, ActionType } from '../types';
+import type { GameState, HostMode, Phase, Player, Question, ActionType } from '../types';
 import { blindsForRound, assignDealer, firstToAct, distributeShowdown, stillInRound, isInGame } from './poker';
 
 export function makePlayer(id: string, name: string, avatar: string, color: number, bot = false): Player {
@@ -251,6 +251,35 @@ export function applyAction(s: GameState, playerId: string, action: ActionType, 
   s.activeIndex = nextToAct(s);
   if (s.activeIndex < 0) advanceAfterStreet(s);
   return { ok: true };
+}
+
+/**
+ * Spieler mitten im Spiel entfernen (Host-Kick).
+ * Der Spieler wird als 'out' markiert (Objekt bleibt bis Rundenende für die
+ * Pot-/Side-Pot-Berechnung im Spiel, kann aber nichts mehr gewinnen und wird
+ * nicht mehr gerendert). War er am Zug, wird er wie ein Fold behandelt
+ * (Zug weiterrücken, Straße/Runde ggf. beenden). Bleibt nur noch ein Spieler
+ * im Spiel, gewinnt er den Pot. In der Schätzphase gilt: Wenn alle übrigen
+ * geschätzt haben, wird die Schätzphase beendet.
+ */
+export function removePlayer(s: GameState, playerId: string): boolean {
+  const idx = s.players.findIndex(p => p.id === playerId);
+  if (idx < 0) return false;
+  const inBetting = (ph: Phase) => ph.startsWith('betting');
+  const p = s.players[idx];
+  if (inBetting(s.phase) && s.activeIndex === idx && p.status === 'active') {
+    applyAction(s, playerId, 'fold');
+  }
+  p.status = 'out';
+  p.estimate = undefined;
+  p.diff = undefined;
+  if (inBetting(s.phase)) {
+    const remaining = s.players.filter(stillInRound);
+    if (remaining.length <= 1) { awardToLast(s); s.phase = 'roundEnd'; }
+  } else if (s.phase === 'estimating' && allEstimatesIn(s)) {
+    finishEstimating(s);
+  }
+  return true;
 }
 
 export function autoAction(s: GameState): boolean {

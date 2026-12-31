@@ -2,7 +2,7 @@ import './styles.css';
 import { Net, makeRoomCode, storedSecret } from './core/network';
 import {
   createGame, makePlayer, startRound, finishEstimating, revealHint1, revealHint2,
-  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate, autoProgressStep, noOneCanAct,
+  revealAnswer, applyAction, autoAction, submitEstimate, abortRound, sanitizeFor, allEstimatesIn, canUserEstimate, autoProgressStep, noOneCanAct, removePlayer,
 } from './core/game';
 import { QUESTIONS } from './core/questions';
 import { fmt, isInGame } from './core/poker';
@@ -32,6 +32,7 @@ let roomCode = '';
 let joinInFlight = false; // verhindert Doppel-Beitritt (Auto-Join + Klick) mit zwei Peer-IDs
 let selAvatar = parseInt(localStorage.getItem('sp-avatar') ?? '0', 10) || 0;
 let spectators = new Set<string>();
+let kickedIds = new Set<string>(); // vom Host entfernte Peer-IDs: kein Re-Join in dieser Raumsitzung
 let prevRevealed = { h1: false, h2: false, sol: false };
 let prevQuestionKey = '';
 let editingEstimate = false;
@@ -199,6 +200,7 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
       break;
     case 'abort': abortRound(s); break;
     case 'newGame':
+      s.players = s.players.filter(p => p.status !== 'out'); // gekickte Spieler bleiben draußen
       for (const p of s.players) { p.chips = 10000; p.status = 'waiting'; p.betRound = 0; p.betStreet = 0; p.estimate = undefined; p.diff = undefined; p.isDealer = p.isSB = p.isBB = false; }
       s.round = 0; s.usedQuestionIds = []; s.question = null; s.phase = 'lobby'; s.gameWinnerId = null; s.winners = []; s.note = null;
       s.dealerIndex = -1; s.activeIndex = -1; s.pot = 0; s.currentBet = 0; s.sidePots = []; s.paused = false; s.endsAt = null; s.durationSec = 0;
@@ -206,12 +208,21 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
       break;
     case 'kick': {
       const id = String(payload.id ?? '');
-      if (s.phase === 'lobby') {
+      if (!id || id === s.hostId) break; // Host kann sich selbst nicht kicken
+      const inPlayers = s.players.some(p => p.id === id);
+      const isSpec = spectators.has(id);
+      if (!inPlayers && !isSpec) break;
+      const kickedName = s.players.find(p => p.id === id)?.name ?? 'Spieler';
+      if (inPlayers && s.phase === 'lobby') {
         s.players = s.players.filter(p => p.id !== id);
-        spectators.delete(id);
-        net?.sendTo(id, { type: 'kicked' });
-        window.setTimeout(() => { try { net?.conns.get(id)?.close(); } catch { /* noop */ } net?.conns.delete(id); }, 350);
-      } else s.note = 'Entfernen ist nur in der Lobby möglich.';
+      } else if (inPlayers) {
+        removePlayer(s, id); // mitten im Spiel: 'out' markieren, Pot/Zugfolge bleiben korrekt
+      }
+      spectators.delete(id);
+      kickedIds.add(id);
+      net?.sendTo(id, { type: 'kicked' });
+      s.note = `${kickedName} wurde vom Host entfernt.`;
+      window.setTimeout(() => { try { net?.conns.get(id)?.close(); } catch { /* noop */ } net?.conns.delete(id); }, 350);
       break;
     }
     case 'adjustChips': {
@@ -225,13 +236,18 @@ function hostCmd(cmd: string, payload: Record<string, unknown> = {}) {
   afterHostChange();
   renderLobbyPlayers();
 }
-const isInGameCount = () => (game?.players.filter(p => p.chips > 0).length ?? 0);
+const isInGameCount = () => (game?.players.filter(p => p.chips > 0 && p.status !== 'out').length ?? 0);
 
 /* ---------- Netzwerk-Eingang ---------- */
 function onHostData(data: unknown, peerId: string) {
   if (!game) return;
   const msg = data as { type?: string; player?: { name?: string; avatar?: string; color?: number }; role?: Role; value?: number; action?: ActionType; raiseTo?: number };
   if (msg.type === 'join') {
+    if (kickedIds.has(peerId)) {
+      net?.sendTo(peerId, { type: 'kicked' });
+      window.setTimeout(() => { try { net?.conns.get(peerId)?.close(); } catch { /* noop */ } net?.conns.delete(peerId); }, 350);
+      return;
+    }
     const isSpec = msg.role === 'spectator';
     if (isSpec) {
       spectators.add(peerId);
@@ -279,7 +295,10 @@ function onClientData(data: unknown) {
   } else if (msg.type === 'error') {
     lobbyErr(msg.message ?? 'Fehler'); show('screen-lobby');
   } else if (msg.type === 'kicked') {
-    alert('Du wurdest vom Host entfernt.'); localStorage.removeItem('sp-last-room'); net?.destroy(); location.reload();
+    alert('Du wurdest vom Host entfernt.');
+    localStorage.removeItem('sp-last-room');
+    try { sessionStorage.setItem('sp-kicked-code', roomCode); history.replaceState({}, '', location.pathname); } catch { /* noop */ }
+    net?.destroy(); location.reload();
   }
 }
 
@@ -314,7 +333,9 @@ function playerCard(p: Player, activeIdx: number): string {
     : isTurn ? '<span class="status-pill turnst">Am Zug</span>' : '<span class="status-pill">Wartet</span>';
   const markers = `${p.isDealer ? '<span class="marker D" title="Dealer">D</span>' : ''}${p.isSB ? '<span class="marker SB" title="Small Blind">SB</span>' : ''}${p.isBB ? '<span class="marker BB" title="Big Blind">BB</span>' : ''}`;
   const drin = p.betRound > 0 ? `<span class="drin">DRIN ${esc(fmt(p.betRound))}</span>` : `<span class="raus">RAUS ${esc(fmt(p.betRound))}</span>`;
-  return `<div class="pcard ${stCls} ${isTurn ? 'turn' : ''}">
+  const kickBtn = isHost && p.id !== myId && p.id !== game?.hostId
+    ? `<button class="kick-btn" data-kick="${esc(p.id)}" title="${esc(p.name)} entfernen (Kick)" aria-label="Spieler entfernen">✕</button>` : '';
+  return `<div class="pcard ${stCls} ${isTurn ? 'turn' : ''}">${kickBtn}
     <div class="avarea" style="${avStyle(p)}"><span aria-hidden="true">${esc(p.avatar)}</span>${est}</div>
     <div class="mid">${statusTxt}<span class="name-pill"><span class="nm">${esc(p.name)}</span>${markers}</span></div>
     <div class="botrow"><span class="chipsbox">🪙 ${esc(fmt(p.chips))}</span>${drin}</div>
@@ -355,7 +376,7 @@ function scoreboardHtml(s: GameState, final = false): string {
   const winMap = new Map(s.winners.map(w => [w.playerId, w.amount]));
   const inRound = (p: Player) => p.status === 'active' || p.status === 'allin';
   const group = (p: Player) => final ? 0 : inRound(p) ? 0 : p.status === 'folded' ? 1 : 2;
-  const rows = [...s.players].sort((a, b) => {
+  const rows = s.players.filter(p => p.status !== 'out').sort((a, b) => {
     if (final) return b.chips - a.chips || a.seat - b.seat;
     return group(a) - group(b) || (a.diff ?? 1e18) - (b.diff ?? 1e18) || a.seat - b.seat;
   });
@@ -823,10 +844,10 @@ function decoChips() {
 /* ---------- Lobby ---------- */
 function renderLobbyPlayers() {
   const wrap = $('#lobby-players'); if (!wrap || !game) return;
-  $('#player-count').textContent = `(${game.players.length}/8)`;
+  $('#player-count').textContent = `(${game.players.filter(p => p.status !== 'out').length}/8)`;
   const startBtn = $('#btn-start') as HTMLButtonElement;
   startBtn.disabled = isInGameCount() < 2;
-  wrap.innerHTML = game.players.map(p => `
+  wrap.innerHTML = game.players.filter(p => p.status !== 'out').map(p => `
     <div class="lobby-player"><span class="mini-av" style="${avStyle(p)}">${esc(p.avatar)}</span>
       <span class="grow">${esc(p.name)}${p.id === myId ? ' (Du)' : ''}${p.bot ? ' 🤖' : ''}<br><small>🪙 ${esc(fmt(p.chips))}</small></span>
       <span class="chipadj"><button data-lobby="adj" data-id="${esc(p.id)}" data-d="-1000" title="-1.000">−1k</button><button data-lobby="adj" data-id="${esc(p.id)}" data-d="-100" title="-100">−</button><button data-lobby="adj" data-id="${esc(p.id)}" data-d="100" title="+100">+</button><button data-lobby="adj" data-id="${esc(p.id)}" data-d="1000" title="+1.000">+1k</button>
@@ -837,6 +858,7 @@ async function createRoom(resumeState?: { code: string; hostMode: HostMode; stat
   lobbyErr('');
   const name = ($('#inp-name') as HTMLInputElement).value.trim() || 'Host';
   roomCode = resumeState?.code ?? makeRoomCode();
+  kickedIds.clear();
   hostModeSel = resumeState?.hostMode ?? hostModeSel;
   const createBtn = $('#btn-create') as HTMLButtonElement;
   const createBtnText = createBtn.textContent;
@@ -909,6 +931,7 @@ async function joinRoom(codeRaw: string, asSpectator: boolean) {
   const name = ($('#inp-name') as HTMLInputElement).value.trim() || (asSpectator ? 'Zuschauer' : 'Spieler');
   if (joinInFlight) return;
   joinInFlight = true;
+  try { sessionStorage.removeItem('sp-kicked-code'); } catch { /* noop */ }
   try { net?.destroy(); } catch { /* noop */ }
   net = new Net();
   net.onData = d => onClientData(d);
@@ -1030,6 +1053,13 @@ function bindEvents() {
       if (lobbyBtn.dataset.lobby === 'adj') hostCmd('adjustChips', { id, delta: Number(lobbyBtn.dataset.d ?? 0) });
       return;
     }
+    const kickBtn = t.closest('[data-kick]') as HTMLElement | null;
+    if (kickBtn && isHost) {
+      const id = kickBtn.dataset.kick ?? '';
+      const nm = game?.players.find(p => p.id === id)?.name ?? 'Spieler';
+      if (confirm(`${nm} wirklich entfernen? Er/sie fliegt sofort aus dem Spiel (gesetzter Einsatz bleibt im Pot).`)) hostCmd('kick', { id });
+      return;
+    }
     const edDel = t.closest('[data-eddel]') as HTMLElement | null;
     if (edDel && !gameRunning()) {
       const qs = customQuestions(); qs.splice(Number(edDel.dataset.eddel), 1); saveCustom(qs); renderEditor(); return;
@@ -1134,7 +1164,7 @@ function init() {
   const code = params.get('code');
   if (code) ($('#inp-code') as HTMLInputElement).value = code.toUpperCase();
   // Kahoot-Flow: QR gescannt + Name schon bekannt -> direkt als Spieler beitreten
-  if (code && localStorage.getItem('sp-name')?.trim()) {
+  if (code && localStorage.getItem('sp-name')?.trim() && sessionStorage.getItem('sp-kicked-code') !== code.toUpperCase()) {
     const hs = loadHostSave();
     if (!hs || hs.code !== code.toUpperCase()) {
       setTimeout(() => void joinRoom(code, false), 400);
