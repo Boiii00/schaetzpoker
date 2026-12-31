@@ -17,8 +17,8 @@ const $$ = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[];
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const now = () => Date.now();
 
-const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🦉', '🐙', '🐺', '🦄', '🚀', '🍕'];
-const AVCOLORS = ['radial-gradient(circle at 38% 32%,#ff5ad8,#8b1e6e 75%)', 'radial-gradient(circle at 38% 32%,#3ddcff,#0b6e8a 75%)', 'radial-gradient(circle at 38% 32%,#ffd76a,#9a5b12 75%)', 'radial-gradient(circle at 38% 32%,#b366ff,#4a1480 75%)', 'radial-gradient(circle at 38% 32%,#2fe3b0,#0a6e63 75%)', 'radial-gradient(circle at 38% 32%,#7bbdff,#1e4a8b 75%)', 'radial-gradient(circle at 38% 32%,#ff7a6b,#8b1e14 75%)', 'radial-gradient(circle at 38% 32%,#ff9f43,#8a4a08 75%)'];
+const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🦉', '🐙', '🐺', '🦄', '🚀', '🍕', '🐯', '🐨', '🦩', '🦖', '🐳'];
+const AVCOLORS = ['radial-gradient(circle at 38% 32%,#ff5ad8,#8b1e6e 75%)', 'radial-gradient(circle at 38% 32%,#3ddcff,#0b6e8a 75%)', 'radial-gradient(circle at 38% 32%,#ffd76a,#9a5b12 75%)', 'radial-gradient(circle at 38% 32%,#b366ff,#4a1480 75%)', 'radial-gradient(circle at 38% 32%,#2fe3b0,#0a6e63 75%)', 'radial-gradient(circle at 38% 32%,#7bbdff,#1e4a8b 75%)', 'radial-gradient(circle at 38% 32%,#ff7a6b,#8b1e14 75%)', 'radial-gradient(circle at 38% 32%,#ff9f43,#8a4a08 75%)', 'radial-gradient(circle at 38% 32%,#ffb347,#8b4a1e 75%)', 'radial-gradient(circle at 38% 32%,#7dd3fc,#1e4a8b 75%)', 'radial-gradient(circle at 38% 32%,#f9a8d4,#9d174d 75%)', 'radial-gradient(circle at 38% 32%,#a3e635,#3f6212 75%)', 'radial-gradient(circle at 38% 32%,#67e8f9,#155e75 75%)', 'radial-gradient(circle at 38% 32%,#c4b5fd,#5b21b6 75%)', 'radial-gradient(circle at 38% 32%,#6ee7b7,#065f46 75%)'];
 const BOTDEFS = [
   { name: 'Bodo (Bot)', avatar: '🦊' }, { name: 'Mira (Bot)', avatar: '🦉' }, { name: 'Theo (Bot)', avatar: '🐸' },
 ];
